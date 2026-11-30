@@ -1,0 +1,17 @@
+<Application x:Class="RfiInspector.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <SolidColorBrush x:Key="BgBrush" Color="#1B2420"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#24302A"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#3A4A42"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#E6EDE8"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#9AABA1"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#6FBF73"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#D96B5C"/>
+    <SolidColorBrush x:Key="MeterTrackBrush" Color="#15201B"/>
+    <SolidColorBrush x:Key="MeterFillBrush" Color="#6FBF73"/>
+    <SolidColorBrush x:Key="MeterPeakBrush" Color="#E0C35A"/>
+  </Application.Resources>
+</Application>

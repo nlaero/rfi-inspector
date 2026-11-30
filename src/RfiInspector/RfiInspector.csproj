@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationTitle>RFI Inspector</ApplicationTitle>
+    <RootNamespace>RfiInspector</RootNamespace>
+    <AssemblyName>RfiInspector</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RfiInspector.Audio\RfiInspector.Audio.csproj" />
+    <ProjectReference Include="..\RfiInspector.Analysis\RfiInspector.Analysis.csproj" />
+    <ProjectReference Include="..\RfiInspector.Cat\RfiInspector.Cat.csproj" />
+    <ProjectReference Include="..\RfiInspector.Logging\RfiInspector.Logging.csproj" />
+  </ItemGroup>
+
+</Project>

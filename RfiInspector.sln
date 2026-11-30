@@ -1,0 +1,48 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector", "src\RfiInspector\RfiInspector.csproj", "{EDB7FF2F-DF5E-479D-89F0-04ED997DD76F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector.Audio", "src\RfiInspector.Audio\RfiInspector.Audio.csproj", "{68DEF6F4-0BC3-4ACF-971E-CE33E552B410}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector.Analysis", "src\RfiInspector.Analysis\RfiInspector.Analysis.csproj", "{18E8A7A7-758B-4BD2-BEED-96CFF6BDA548}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector.Cat", "src\RfiInspector.Cat\RfiInspector.Cat.csproj", "{1E93D358-2B4E-4694-8E61-F50168112680}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector.Logging", "src\RfiInspector.Logging\RfiInspector.Logging.csproj", "{AF4CEA50-928D-4D21-ACF2-C25709677814}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RfiInspector.Analysis.Tests", "tests\RfiInspector.Analysis.Tests\RfiInspector.Analysis.Tests.csproj", "{0190677A-3FB3-417C-A2B1-05A63309B76A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EDB7FF2F-DF5E-479D-89F0-04ED997DD76F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EDB7FF2F-DF5E-479D-89F0-04ED997DD76F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EDB7FF2F-DF5E-479D-89F0-04ED997DD76F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EDB7FF2F-DF5E-479D-89F0-04ED997DD76F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{68DEF6F4-0BC3-4ACF-971E-CE33E552B410}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{68DEF6F4-0BC3-4ACF-971E-CE33E552B410}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{68DEF6F4-0BC3-4ACF-971E-CE33E552B410}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{68DEF6F4-0BC3-4ACF-971E-CE33E552B410}.Release|Any CPU.Build.0 = Release|Any CPU
+		{18E8A7A7-758B-4BD2-BEED-96CFF6BDA548}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18E8A7A7-758B-4BD2-BEED-96CFF6BDA548}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{18E8A7A7-758B-4BD2-BEED-96CFF6BDA548}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{18E8A7A7-758B-4BD2-BEED-96CFF6BDA548}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1E93D358-2B4E-4694-8E61-F50168112680}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1E93D358-2B4E-4694-8E61-F50168112680}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1E93D358-2B4E-4694-8E61-F50168112680}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1E93D358-2B4E-4694-8E61-F50168112680}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AF4CEA50-928D-4D21-ACF2-C25709677814}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AF4CEA50-928D-4D21-ACF2-C25709677814}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AF4CEA50-928D-4D21-ACF2-C25709677814}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AF4CEA50-928D-4D21-ACF2-C25709677814}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0190677A-3FB3-417C-A2B1-05A63309B76A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0190677A-3FB3-417C-A2B1-05A63309B76A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0190677A-3FB3-417C-A2B1-05A63309B76A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0190677A-3FB3-417C-A2B1-05A63309B76A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

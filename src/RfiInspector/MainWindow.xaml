@@ -1,0 +1,129 @@
+<Window x:Class="RfiInspector.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RFI Inspector"
+        Height="420"
+        Width="640"
+        MinHeight="360"
+        MinWidth="520"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI"
+        FontSize="13"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+      <TextBlock Text="RFI Inspector"
+                 FontSize="26"
+                 FontWeight="SemiBold"
+                 Foreground="{StaticResource AccentBrush}"/>
+      <TextBlock Text="Milestone 1 — WASAPI capture device list and live level meter"
+                 Foreground="{StaticResource MutedBrush}"
+                 Margin="0,4,0,0"/>
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+      <TextBlock x:Name="StatusText"
+                 Text="Ready"
+                 Foreground="{StaticResource MutedBrush}"
+                 TextWrapping="Wrap"/>
+    </StackPanel>
+
+    <Border Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="16">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="Capture device"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0"/>
+          <ComboBox x:Name="DeviceCombo"
+                    Grid.Column="1"
+                    DisplayMemberPath="FriendlyName"
+                    MinHeight="28"
+                    IsEditable="False"/>
+          <Button x:Name="RefreshButton"
+                  Grid.Column="2"
+                  Content="Refresh"
+                  Margin="8,0,0,0"
+                  Padding="12,4"
+                  Click="RefreshButton_OnClick"/>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,16">
+          <Button x:Name="StartButton"
+                  Content="Start monitoring"
+                  Padding="14,6"
+                  Click="StartButton_OnClick"/>
+          <Button x:Name="StopButton"
+                  Content="Stop"
+                  Margin="8,0,0,0"
+                  Padding="14,6"
+                  IsEnabled="False"
+                  Click="StopButton_OnClick"/>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="Level (RMS / Peak)" Margin="0,0,0,6"/>
+
+          <Border Grid.Row="1"
+                  Height="22"
+                  Background="{StaticResource MeterTrackBrush}"
+                  BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  ClipToBounds="True">
+            <Grid>
+              <Rectangle x:Name="RmsBar"
+                         HorizontalAlignment="Left"
+                         Width="0"
+                         Fill="{StaticResource MeterFillBrush}"/>
+              <Rectangle x:Name="PeakMarker"
+                         HorizontalAlignment="Left"
+                         Width="2"
+                         Margin="0,0,0,0"
+                         Fill="{StaticResource MeterPeakBrush}"/>
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="2" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="RmsText" Grid.Column="0" Text="RMS: —"/>
+            <TextBlock x:Name="PeakText" Grid.Column="1" Text="Peak: —" HorizontalAlignment="Right"/>
+          </Grid>
+
+          <TextBlock Grid.Row="3"
+                     Margin="0,12,0,0"
+                     Foreground="{StaticResource MutedBrush}"
+                     TextWrapping="Wrap"
+                     Text="Pick the same Windows capture device HRD uses, or a Virtual Audio Cable that both apps share. Capture runs in WASAPI shared mode."/>
+        </Grid>
+      </Grid>
+    </Border>
+  </DockPanel>
+</Window>

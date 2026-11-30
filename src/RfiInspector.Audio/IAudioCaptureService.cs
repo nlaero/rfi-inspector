@@ -12,6 +12,12 @@ public interface IAudioCaptureService : IDisposable
     /// <summary>Raised on a capture thread with the latest RMS/peak levels.</summary>
     event EventHandler<AudioLevelSample>? LevelMeasured;
 
+    /// <summary>
+    /// Raised on a capture thread with mono float samples.
+    /// Handlers must return quickly; the sample buffer may be reused after the event.
+    /// </summary>
+    event EventHandler<AudioSampleBlock>? SamplesAvailable;
+
     /// <summary>Raised when capture stops unexpectedly (device removed, WASAPI error, etc.).</summary>
     event EventHandler<Exception>? CaptureFailed;
 

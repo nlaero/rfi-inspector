@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>RfiInspector.Analysis</RootNamespace>
-    <Description>FFT/STFT, noise floor, peak tracking, and classification (stub — Milestone 2+).</Description>
+    <Description>FFT/STFT spectrum analysis for RFI Inspector (peaks/classification later).</Description>
   </PropertyGroup>
 
 </Project>

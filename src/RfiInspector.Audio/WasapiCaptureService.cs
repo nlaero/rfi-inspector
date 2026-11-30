@@ -5,13 +5,14 @@ using NAudio.Wave;
 namespace RfiInspector.Audio;
 
 /// <summary>
-/// Shared-mode WASAPI capture with RMS/peak level metering via NAudio.
+/// Shared-mode WASAPI capture with RMS/peak level metering and mono sample delivery via NAudio.
 /// </summary>
 public sealed class WasapiCaptureService : IAudioCaptureService
 {
     private readonly object _gate = new();
     private WasapiCapture? _capture;
     private WaveFormat? _waveFormat;
+    private float[] _monoScratch = Array.Empty<float>();
     private bool _disposed;
 
     public bool IsMonitoring
@@ -26,6 +27,8 @@ public sealed class WasapiCaptureService : IAudioCaptureService
     }
 
     public event EventHandler<AudioLevelSample>? LevelMeasured;
+
+    public event EventHandler<AudioSampleBlock>? SamplesAvailable;
 
     public event EventHandler<Exception>? CaptureFailed;
 
@@ -89,6 +92,7 @@ public sealed class WasapiCaptureService : IAudioCaptureService
                 ShareMode = AudioClientShareMode.Shared
             };
             _waveFormat = capture.WaveFormat;
+            EnsureMonoScratch(_waveFormat);
             capture.DataAvailable += OnDataAvailable;
             capture.RecordingStopped += OnRecordingStopped;
 
@@ -156,8 +160,28 @@ public sealed class WasapiCaptureService : IAudioCaptureService
             return;
         }
 
-        var sample = ComputeLevels(e.Buffer, e.BytesRecorded, _waveFormat);
-        LevelMeasured?.Invoke(this, sample);
+        var format = _waveFormat;
+        int maxFrames = GuessMaxFrames(e.BytesRecorded, format);
+        if (_monoScratch.Length < maxFrames)
+        {
+            _monoScratch = new float[maxFrames];
+        }
+
+        int frames = PcmSampleConverter.ToMonoFloat(e.Buffer, e.BytesRecorded, format, _monoScratch);
+        var utc = DateTimeOffset.UtcNow;
+        if (frames <= 0)
+        {
+            LevelMeasured?.Invoke(this, new AudioLevelSample(0f, 0f, utc));
+            return;
+        }
+
+        var mono = _monoScratch.AsSpan(0, frames);
+        var level = PcmSampleConverter.ComputeLevels(mono, utc);
+        LevelMeasured?.Invoke(this, level);
+
+        // Deliver samples after levels so a slow spectrum consumer cannot starve the meter.
+        // Handlers must copy quickly; buffer is reused on the next callback.
+        SamplesAvailable?.Invoke(this, new AudioSampleBlock(_monoScratch, frames, format.SampleRate, utc));
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -182,116 +206,36 @@ public sealed class WasapiCaptureService : IAudioCaptureService
         CaptureFailed?.Invoke(this, e.Exception);
     }
 
+    /// <summary>
+    /// Level computation used by tests / diagnostics. Prefer the sample-path helpers for new code.
+    /// </summary>
     internal static AudioLevelSample ComputeLevels(byte[] buffer, int bytesRecorded, WaveFormat format)
     {
-        var utc = DateTimeOffset.UtcNow;
-        if (bytesRecorded <= 0 || format.Channels < 1)
+        int maxFrames = GuessMaxFrames(bytesRecorded, format);
+        var scratch = new float[Math.Max(1, maxFrames)];
+        int frames = PcmSampleConverter.ToMonoFloat(buffer, bytesRecorded, format, scratch);
+        return PcmSampleConverter.ComputeLevels(scratch.AsSpan(0, frames), DateTimeOffset.UtcNow);
+    }
+
+    private void EnsureMonoScratch(WaveFormat format)
+    {
+        // Generous scratch for ~100 ms at the device rate (shared-mode bursts are usually smaller).
+        int needed = Math.Max(256, format.SampleRate / 10);
+        if (_monoScratch.Length < needed)
         {
-            return new AudioLevelSample(0f, 0f, utc);
+            _monoScratch = new float[needed];
+        }
+    }
+
+    private static int GuessMaxFrames(int bytesRecorded, WaveFormat format)
+    {
+        int bytesPerFrame = Math.Max(1, format.Channels * (format.BitsPerSample / 8));
+        if (format.BitsPerSample == 24)
+        {
+            bytesPerFrame = format.Channels * 3;
         }
 
-        double sumSquares = 0;
-        float peak = 0f;
-        int sampleCount = 0;
-
-        // Mix all channels into a mono meter so stereo cables still read correctly.
-        if (format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32)
-        {
-            int floats = bytesRecorded / 4;
-            for (int i = 0; i < floats; i++)
-            {
-                float sample = BitConverter.ToSingle(buffer, i * 4);
-                float abs = Math.Abs(sample);
-                if (abs > peak)
-                {
-                    peak = abs;
-                }
-
-                sumSquares += sample * sample;
-                sampleCount++;
-            }
-        }
-        else if (format.BitsPerSample == 16)
-        {
-            int shorts = bytesRecorded / 2;
-            for (int i = 0; i < shorts; i++)
-            {
-                short s = BitConverter.ToInt16(buffer, i * 2);
-                float sample = s / 32768f;
-                float abs = Math.Abs(sample);
-                if (abs > peak)
-                {
-                    peak = abs;
-                }
-
-                sumSquares += sample * sample;
-                sampleCount++;
-            }
-        }
-        else if (format.BitsPerSample == 24)
-        {
-            int bytesPerSample = 3;
-            int frames = bytesRecorded / bytesPerSample;
-            for (int i = 0; i < frames; i++)
-            {
-                int offset = i * bytesPerSample;
-                int raw = buffer[offset] | (buffer[offset + 1] << 8) | (buffer[offset + 2] << 16);
-                if ((raw & 0x800000) != 0)
-                {
-                    raw |= unchecked((int)0xFF000000);
-                }
-
-                float sample = raw / 8388608f;
-                float abs = Math.Abs(sample);
-                if (abs > peak)
-                {
-                    peak = abs;
-                }
-
-                sumSquares += sample * sample;
-                sampleCount++;
-            }
-        }
-        else if (format.BitsPerSample == 32 && format.Encoding == WaveFormatEncoding.Pcm)
-        {
-            int ints = bytesRecorded / 4;
-            for (int i = 0; i < ints; i++)
-            {
-                int s = BitConverter.ToInt32(buffer, i * 4);
-                float sample = s / 2147483648f;
-                float abs = Math.Abs(sample);
-                if (abs > peak)
-                {
-                    peak = abs;
-                }
-
-                sumSquares += sample * sample;
-                sampleCount++;
-            }
-        }
-        else
-        {
-            // Unsupported format — report silence rather than crash the capture loop.
-            return new AudioLevelSample(0f, 0f, utc);
-        }
-
-        if (sampleCount == 0)
-        {
-            return new AudioLevelSample(0f, 0f, utc);
-        }
-
-        float rms = (float)Math.Sqrt(sumSquares / sampleCount);
-        if (peak > 1f)
-        {
-            peak = 1f;
-        }
-
-        if (rms > 1f)
-        {
-            rms = 1f;
-        }
-
-        return new AudioLevelSample(rms, peak, utc);
+        return Math.Max(1, bytesRecorded / bytesPerFrame);
     }
 
     private void ThrowIfDisposed()

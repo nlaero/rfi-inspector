@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RfiInspector.Analysis</RootNamespace>
+    <Description>FFT/STFT, noise floor, peak tracking, and classification (stub — Milestone 2+).</Description>
+  </PropertyGroup>
+
+</Project>

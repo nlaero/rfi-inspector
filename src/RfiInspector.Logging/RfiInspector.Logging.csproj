@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>RfiInspector.Logging</RootNamespace>
+    <Description>SQLite event store and CSV export (stub — Milestone 5).</Description>
+  </PropertyGroup>
+
+</Project>

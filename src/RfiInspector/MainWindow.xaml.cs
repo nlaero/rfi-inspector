@@ -211,14 +211,14 @@ public partial class MainWindow : Window
         PeakText.Text = "Peak: —";
     }
 
-    private static double Clamp01(float value)
+    private static double Clamp01(double value)
     {
-        if (value < 0f)
+        if (value < 0d)
         {
             return 0;
         }
 
-        if (value > 1f)
+        if (value > 1d)
         {
             return 1;
         }

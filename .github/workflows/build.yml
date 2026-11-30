@@ -28,12 +28,12 @@ jobs:
         run: dotnet test RfiInspector.sln -c Release --no-build --verbosity normal
 
       - name: Publish win-x64
+        # Restore again for the win-x64 RID (solution restore is RID-agnostic).
         run: >
           dotnet publish src/RfiInspector/RfiInspector.csproj
           -c Release
           -r win-x64
           --self-contained false
-          --no-restore
           -o artifacts/publish
 
       - name: Upload publish artifact

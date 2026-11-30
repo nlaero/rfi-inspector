@@ -24,7 +24,7 @@ dotnet build RfiInspector.sln -c Release
 dotnet test RfiInspector.sln -c Release
 ```
 
-Publish a self-contained folder (optional):
+Publish a framework-dependent `win-x64` folder (optional; WPF/Audio declare that RID):
 
 ```powershell
 dotnet publish src/RfiInspector/RfiInspector.csproj -c Release -r win-x64 --self-contained false -o artifacts/publish

@@ -1,6 +1,6 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
+using RfiInspector.Analysis;
 using RfiInspector.Audio;
 
 namespace RfiInspector;
@@ -8,23 +8,33 @@ namespace RfiInspector;
 public partial class MainWindow : Window
 {
     private readonly IAudioCaptureService _capture;
+    private readonly SpectrumAnalyzer _analyzer;
+    private readonly SpectrumDisplay _spectrum = new();
+    private readonly WaterfallDisplay _waterfall = new();
     private readonly DispatcherTimer _uiTimer;
+    private readonly List<SpectrumFrame> _frameScratch = new(8);
     private AudioLevelSample _latestLevel;
     private bool _hasLevel;
     private double _peakHoldLinear;
     private DateTimeOffset _peakHoldUntil;
+    private SpectrumFrame? _latestSpectrum;
 
     public MainWindow()
-        : this(new WasapiCaptureService())
+        : this(new WasapiCaptureService(), new SpectrumAnalyzer())
     {
     }
 
-    internal MainWindow(IAudioCaptureService capture)
+    internal MainWindow(IAudioCaptureService capture, SpectrumAnalyzer? analyzer = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
+        _analyzer = analyzer ?? new SpectrumAnalyzer();
         InitializeComponent();
 
+        _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
+        _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
+
         _capture.LevelMeasured += OnLevelMeasured;
+        _capture.SamplesAvailable += OnSamplesAvailable;
         _capture.CaptureFailed += OnCaptureFailed;
 
         _uiTimer = new DispatcherTimer
@@ -41,12 +51,14 @@ public partial class MainWindow : Window
     {
         RefreshDevices();
         SetIdleUi("Select a capture device, then Start monitoring.");
+        PassbandText.Text = $"View: 0–{StftConfig.DefaultViewMaxHz:0} Hz";
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
         _uiTimer.Stop();
         _capture.LevelMeasured -= OnLevelMeasured;
+        _capture.SamplesAvailable -= OnSamplesAvailable;
         _capture.CaptureFailed -= OnCaptureFailed;
         _capture.Dispose();
     }
@@ -65,6 +77,10 @@ public partial class MainWindow : Window
         {
             _hasLevel = false;
             _peakHoldLinear = 0;
+            _latestSpectrum = null;
+            _analyzer.Reset();
+            _spectrum.Clear();
+            _waterfall.Clear();
             _capture.StartMonitoring(device.Id, latencyMilliseconds: 20);
             SetMonitoringUi($"Monitoring: {device.FriendlyName}");
             _uiTimer.Start();
@@ -82,6 +98,26 @@ public partial class MainWindow : Window
     }
 
     private void StopButton_OnClick(object sender, RoutedEventArgs e) => StopMonitoring("Monitoring stopped.");
+
+    private void SpectrumHost_OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int w = Math.Max(8, (int)e.NewSize.Width);
+        int h = Math.Max(8, (int)e.NewSize.Height);
+        _spectrum.EnsureSize(w, h);
+        SpectrumImage.Source = _spectrum.Source;
+        if (_latestSpectrum is not null)
+        {
+            _spectrum.Render(_latestSpectrum);
+        }
+    }
+
+    private void WaterfallHost_OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int w = Math.Max(8, (int)e.NewSize.Width);
+        int h = Math.Max(8, (int)e.NewSize.Height);
+        _waterfall.EnsureSize(w, h);
+        WaterfallImage.Source = _waterfall.Source;
+    }
 
     private void RefreshDevices()
     {
@@ -133,6 +169,7 @@ public partial class MainWindow : Window
             status = $"Stop error: {ex.Message}";
         }
 
+        _analyzer.Reset();
         ResetMeter();
         SetIdleUi(status);
     }
@@ -149,11 +186,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnSamplesAvailable(object? sender, AudioSampleBlock block)
+    {
+        // Capture thread: enqueue into the ring buffer only — never run FFT here.
+        _analyzer.SetSampleRate(block.SampleRate);
+        _analyzer.EnqueueSamples(block.AsSpan());
+    }
+
     private void OnCaptureFailed(object? sender, Exception ex)
     {
         Dispatcher.BeginInvoke(() =>
         {
             _uiTimer.Stop();
+            _analyzer.Reset();
             ResetMeter();
             SetIdleUi($"Capture failed: {ex.Message}");
             MessageBox.Show(
@@ -167,20 +212,36 @@ public partial class MainWindow : Window
 
     private void OnUiTimerTick(object? sender, EventArgs e)
     {
-        if (!_hasLevel)
+        if (_hasLevel)
+        {
+            var sample = _latestLevel;
+            double trackWidth = Math.Max(0, ((FrameworkElement)RmsBar.Parent).ActualWidth);
+            RmsBar.Width = trackWidth * Clamp01(sample.Rms);
+
+            double peakX = trackWidth * Clamp01(_peakHoldLinear);
+            PeakMarker.Margin = new Thickness(Math.Max(0, peakX - 1), 0, 0, 0);
+
+            RmsText.Text = $"RMS: {sample.RmsDbFs:0.0} dBFS";
+            PeakText.Text = $"Peak: {ToDbFs(_peakHoldLinear):0.0} dBFS";
+        }
+
+        _frameScratch.Clear();
+        int produced = _analyzer.ProcessAvailable(_frameScratch, maxFrames: 8);
+        if (produced == 0)
         {
             return;
         }
 
-        var sample = _latestLevel;
-        double trackWidth = Math.Max(0, ((FrameworkElement)RmsBar.Parent).ActualWidth);
-        RmsBar.Width = trackWidth * Clamp01(sample.Rms);
+        // Render the newest spectrum; push every processed frame into the waterfall for continuity.
+        for (int i = 0; i < _frameScratch.Count; i++)
+        {
+            _waterfall.Push(_frameScratch[i]);
+        }
 
-        double peakX = trackWidth * Clamp01(_peakHoldLinear);
-        PeakMarker.Margin = new Thickness(Math.Max(0, peakX - 1), 0, 0, 0);
-
-        RmsText.Text = $"RMS: {sample.RmsDbFs:0.0} dBFS";
-        PeakText.Text = $"Peak: {ToDbFs(_peakHoldLinear):0.0} dBFS";
+        _latestSpectrum = _frameScratch[^1];
+        _spectrum.Render(_latestSpectrum);
+        SpectrumImage.Source = _spectrum.Source;
+        WaterfallImage.Source = _waterfall.Source;
     }
 
     private void SetMonitoringUi(string status)

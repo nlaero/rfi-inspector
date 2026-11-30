@@ -4,11 +4,11 @@ Windows desktop app that monitors ham radio audio (direct or via HRD / Virtual A
 
 **Windows only.** This is a .NET 8 WPF application using WASAPI shared-mode capture (NAudio). It will not run on Linux or macOS.
 
-## Milestone 2 (current)
+## Milestone 3 (current)
 
-FFT/STFT analysis (~2048-point Hann, ~50% hop), live spectrum plot, and scrolling waterfall fed from WASAPI capture. Device list, Start/Stop, and level meter from Milestone 1 remain.
+Detection and measurement on the STFT stream: rolling noise floor (20th percentile), peak finding above a configurable SNR threshold, cross-frame trackers (duration / intermittency / SNR), and interferer counting via Hz + signature clustering. The UI lists current/recent detections and keeps the Milestone 2 spectrum, waterfall, device picker, and level meter.
 
-Default passband view is **0–3000 Hz** (typical SSB IF). Later milestones add detection/classification, CAT, SQLite logging, and installer/updates.
+Default passband view is **0–3000 Hz** (typical SSB IF). Later milestones add classification rules, CAT, SQLite logging, and installer/updates.
 
 ## Requirements
 
@@ -59,9 +59,9 @@ Shared mode keeps latency modest while allowing multiple listeners. Capture requ
 
 ```
 RfiInspector.sln
-src/RfiInspector/              # WPF app (spectrum + waterfall UI)
+src/RfiInspector/              # WPF app (spectrum, waterfall, detections UI)
 src/RfiInspector.Audio/        # WASAPI capture + device enumeration (NAudio)
-src/RfiInspector.Analysis/     # STFT / FFT / Hann window / ring buffer
+src/RfiInspector.Analysis/     # STFT, noise floor, peaks, trackers, interferer count
 src/RfiInspector.Cat/          # Stub (Hamlib / manual frequency later)
 src/RfiInspector.Logging/      # Stub (SQLite / CSV later)
 tests/RfiInspector.Analysis.Tests/

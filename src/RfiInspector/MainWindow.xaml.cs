@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,6 +9,7 @@ using RfiInspector.Analysis;
 using RfiInspector.Audio;
 using RfiInspector.Cat;
 using RfiInspector.Logging;
+using RfiInspector.Updates;
 
 namespace RfiInspector;
 
@@ -22,6 +24,7 @@ public partial class MainWindow : Window
     private readonly UserSettingsStore _settingsStore;
     private readonly UserSettings _settings;
     private readonly AudioClipBuffer _clipBuffer;
+    private readonly UpdateService _updates;
     private readonly SpectrumDisplay _spectrum = new();
     private readonly WaterfallDisplay _waterfall = new();
     private readonly DispatcherTimer _uiTimer;
@@ -34,6 +37,7 @@ public partial class MainWindow : Window
     private FrequencyReading? _latestCat;
     private bool _catUiSync;
     private bool _settingsUiSync;
+    private bool _updateCheckInProgress;
     private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
     private DateTimeOffset _lastClipUtc = DateTimeOffset.MinValue;
     private string? _preferredDeviceId;
@@ -66,9 +70,11 @@ public partial class MainWindow : Window
         _eventStore = eventStore ?? CreateDefaultEventStore();
         _eventLogger = new DetectionEventLogger(_eventStore, TimeSpan.FromSeconds(5));
         _clipBuffer = new AudioClipBuffer(_settings.ClipDurationSeconds);
+        _updates = new UpdateService();
         InitializeComponent();
 
         ApplyWindowLayoutFromSettings();
+        VersionText.Text = $"v{AppVersion.Display}";
 
         _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
@@ -129,6 +135,154 @@ public partial class MainWindow : Window
         ClearDetectionsUi();
         _frequency.Start();
         ApplyFrequencyReading(_frequency.Latest);
+
+        // Quiet launch check — only prompts when a newer release exists.
+        _ = CheckForUpdatesAsync(interactive: false);
+    }
+
+    private async void CheckUpdatesButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        await CheckForUpdatesAsync(interactive: true).ConfigureAwait(true);
+    }
+
+    private async Task CheckForUpdatesAsync(bool interactive)
+    {
+        if (_updateCheckInProgress)
+        {
+            return;
+        }
+
+        _updateCheckInProgress = true;
+        CheckUpdatesButton.IsEnabled = false;
+        try
+        {
+            if (interactive)
+            {
+                StatusText.Text = "Checking for updates…";
+            }
+
+            UpdateCheckResult result = await _updates.CheckAsync().ConfigureAwait(true);
+            await HandleUpdateCheckResultAsync(result, interactive).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            if (interactive)
+            {
+                MessageBox.Show(
+                    this,
+                    $"Update check failed: {ex.Message}",
+                    "RFI Inspector",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _updateCheckInProgress = false;
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async Task HandleUpdateCheckResultAsync(UpdateCheckResult result, bool interactive)
+    {
+        switch (result.Availability)
+        {
+            case UpdateAvailability.UpToDate:
+            case UpdateAvailability.UpToDateNotInstalled:
+                if (interactive)
+                {
+                    MessageBox.Show(
+                        this,
+                        result.Message ?? $"RFI Inspector {result.CurrentVersion} is up to date.",
+                        "RFI Inspector",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+
+                break;
+
+            case UpdateAvailability.UpdateAvailable when result.VelopackUpdate is not null:
+            {
+                var answer = MessageBox.Show(
+                    this,
+                    $"{result.Message}\n\nDownload and install now? The app will restart.",
+                    "Update available",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    StatusText.Text = $"Update {result.LatestVersion} available — use Check for updates when ready.";
+                    return;
+                }
+
+                StatusText.Text = $"Downloading update {result.LatestVersion}…";
+                try
+                {
+                    await _updates.DownloadAndApplyAsync(result.VelopackUpdate).ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        this,
+                        $"Could not apply update: {ex.Message}",
+                        "RFI Inspector",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                }
+
+                break;
+            }
+
+            case UpdateAvailability.UpdateAvailable:
+            case UpdateAvailability.UpdateAvailableNotInstalled:
+            {
+                var answer = MessageBox.Show(
+                    this,
+                    $"{result.Message}\n\nOpen the GitHub Releases page?",
+                    "Update available",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    OpenReleasesPage();
+                }
+                else
+                {
+                    StatusText.Text = result.Message ?? "Update available.";
+                }
+
+                break;
+            }
+
+            case UpdateAvailability.CheckFailed:
+                if (interactive)
+                {
+                    MessageBox.Show(
+                        this,
+                        result.Message ?? "Update check failed.",
+                        "RFI Inspector",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+
+                break;
+        }
+    }
+
+    private static void OpenReleasesPage()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = UpdateService.ReleasesPageUrl,
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            // Ignore browser launch failures.
+        }
     }
 
     private async void OnClosed(object? sender, EventArgs e)

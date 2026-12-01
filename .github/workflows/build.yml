@@ -29,16 +29,41 @@ jobs:
 
       - name: Publish win-x64
         # Restore again for the win-x64 RID (solution restore is RID-agnostic).
+        # Self-contained matches the release installer payload so packaging stays honest.
         run: >
           dotnet publish src/RfiInspector/RfiInspector.csproj
           -c Release
           -r win-x64
-          --self-contained false
+          --self-contained true
           -o artifacts/publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Pack Velopack installer (CI smoke)
+        shell: bash
+        run: |
+          VERSION=$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props | head -1)
+          vpk pack \
+            --packId RfiInspector \
+            --packVersion "$VERSION" \
+            --packDir artifacts/publish \
+            --mainExe RfiInspector.exe \
+            --packTitle "RFI Inspector" \
+            --packAuthors "Nathan Laero" \
+            --channel win \
+            --outputDir artifacts/releases
 
       - name: Upload publish artifact
         uses: actions/upload-artifact@v4
         with:
           name: RfiInspector-win-x64
           path: artifacts/publish
+          if-no-files-found: error
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RfiInspector-Setup
+          path: artifacts/releases
           if-no-files-found: error

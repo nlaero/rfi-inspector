@@ -13,13 +13,36 @@
         WindowStartupLocation="CenterScreen">
   <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-      <TextBlock Text="RFI Inspector"
-                 FontSize="26"
-                 FontWeight="SemiBold"
-                 Foreground="{StaticResource AccentBrush}"/>
-      <TextBlock Text="Milestone 6 — settings persistence + optional interference audio clips"
-                 Foreground="{StaticResource MutedBrush}"
-                 Margin="0,4,0,0"/>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="RFI Inspector"
+                     FontSize="26"
+                     FontWeight="SemiBold"
+                     Foreground="{StaticResource AccentBrush}"/>
+          <TextBlock x:Name="SubtitleText"
+                     Text="Milestone 7 — Windows installer + GitHub Releases auto-update"
+                     Foreground="{StaticResource MutedBrush}"
+                     Margin="0,4,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+          <TextBlock x:Name="VersionText"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0"
+                     Foreground="{StaticResource MutedBrush}"
+                     FontSize="12"
+                     Text="v0.0.0"/>
+          <Button x:Name="CheckUpdatesButton"
+                  Content="Check for updates"
+                  Padding="12,6"
+                  Click="CheckUpdatesButton_OnClick"/>
+        </StackPanel>
+      </Grid>
     </StackPanel>
 
     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">

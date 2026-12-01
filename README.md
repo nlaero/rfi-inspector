@@ -4,22 +4,49 @@ Windows desktop app that monitors ham radio audio (direct or via HRD / Virtual A
 
 **Windows only.** This is a .NET 8 WPF application using WASAPI shared-mode capture (NAudio). It will not run on Linux or macOS.
 
-## Milestone 6 (current)
+## Milestone 7 (current)
 
-Polish on top of CAT + SQLite logging:
+Windows distribution and auto-update:
 
-- **Settings persistence** — JSON at `%LocalAppData%\RfiInspector\settings.json` restores selected capture device, frequency source (Hamlib/HRD/Manual) + related fields, SNR threshold, window size/position, and manual MHz/mode
-- **Optional audio clips** — when enabled, a few seconds of recent audio are written as WAV under `%LocalAppData%\RfiInspector\clips\` (or a configured folder) for interference-class detections (carrier / buzz / broadband / impulse / unknown by default). Clip path is stored on the event and shown in the log / CSV
-- Spectrum, waterfall, detection, classification, Hamlib/HRD/Manual CAT, and SQLite event logging from earlier milestones remain
+- **Installer** — Velopack `Setup.exe` (per-user install under `%LocalAppData%`, Start Menu shortcut, Add/Remove Programs uninstall) wrapping a self-contained `dotnet publish` win-x64 build
+- **GitHub Releases** — tag `vX.Y.Z` → CI publishes, packs, and uploads installer + update packages
+- **In-app updates** — checks GitHub Releases on launch and via **Check for updates**; Velopack downloads and applies when running from an installed build
+- App version is embedded from `Directory.Build.props` / release tags for comparison
 
-Next up: Windows installer + GitHub Releases auto-update (Milestone 7).
+Earlier milestones: WASAPI capture, spectrum/waterfall, detection, classification, Hamlib/HRD/Manual CAT, SQLite logging, settings persistence, optional interference clips.
+
+## Download & install
+
+1. Open the latest [GitHub Release](https://github.com/nlaero/rfi-inspector/releases/latest).
+2. Download **`RfiInspector-win-Setup.exe`** (name may include the version).
+3. Run the Setup EXE (no admin elevation for the default per-user install).
+4. Launch **RFI Inspector** from the Start Menu.
+
+Uninstall from Windows **Settings → Apps** (or Add/Remove Programs), or run the uninstaller Velopack registers.
+
+### Updating
+
+- **Automatic check:** on startup the app queries GitHub Releases. If a newer version exists, you are prompted to download and restart.
+- **Manual:** use **Check for updates** in the title bar.
+- Installed builds apply updates with Velopack (download package → replace → restart).
+- If you are running an unpackaged/dev build, the check still reports whether a newer release exists and can open the Releases page; self-update requires the Velopack install.
+
+### Releasing (maintainers)
+
+```text
+git tag v0.7.0
+git push origin v0.7.0
+```
+
+The **Release** workflow on `windows-latest` builds, tests, publishes self-contained win-x64, packs with `vpk`, and uploads assets to that tag’s GitHub Release.
 
 ## Requirements
 
-- Windows 10/11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows 10/11 (x64)
 - A WASAPI capture endpoint (sound card input, HRD’s capture device, or a Virtual Audio Cable)
 - Optional: [Hamlib](https://hamlib.github.io/) `rigctld` for CAT, and/or Ham Radio Deluxe with 3rd-party serial enabled
+- **End users:** .NET runtime is bundled in the installer (self-contained publish)
+- **Developers:** [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 
 ## Build
 
@@ -29,15 +56,23 @@ dotnet build RfiInspector.sln -c Release
 dotnet test RfiInspector.sln -c Release
 ```
 
-Publish a framework-dependent `win-x64` folder (optional; WPF/Audio declare that RID):
+Publish + pack a local installer (Windows):
 
 ```powershell
-dotnet publish src/RfiInspector/RfiInspector.csproj -c Release -r win-x64 --self-contained false -o artifacts/publish
+./scripts/pack.ps1
+# or with an explicit version:
+./scripts/pack.ps1 -Version 0.7.0
 ```
 
-Then run `artifacts\publish\RfiInspector.exe`.
+Output lands in `artifacts/publish` (app) and `artifacts/releases` (Setup.exe + Velopack packages).
 
-CI builds the same targets on `windows-latest` via GitHub Actions (see `.github/workflows/build.yml`).
+Framework-oriented publish only:
+
+```powershell
+dotnet publish src/RfiInspector/RfiInspector.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish
+```
+
+CI builds/tests/publishes/packs on `windows-latest` (see `.github/workflows/build.yml`). Tagged releases use `.github/workflows/release.yml`.
 
 ## Frequency sources
 
@@ -95,11 +130,13 @@ Shared mode keeps latency modest while allowing multiple listeners. Capture requ
 
 ```
 RfiInspector.sln
-src/RfiInspector/              # WPF app (spectrum, waterfall, detections, CAT UI, log viewer)
+Directory.Build.props          # shared Version (release tags override)
+scripts/pack.ps1               # local publish + Velopack pack
+src/RfiInspector/              # WPF app + Velopack update UI
 src/RfiInspector.Audio/        # WASAPI capture + device enumeration (NAudio)
 src/RfiInspector.Analysis/     # STFT, detection, rule-based classification (ISignalClassifier)
 src/RfiInspector.Cat/          # Hamlib TCP, HRD serial, manual frequency sources
-src/RfiInspector.Logging/      # SQLite event store, settings JSON, clip buffer/WAV, CSV export
+src/RfiInspector.Logging/      # SQLite, settings JSON, clips, CSV, ReleaseVersion
 tests/RfiInspector.Analysis.Tests/
 tests/RfiInspector.Cat.Tests/
 tests/RfiInspector.Logging.Tests/

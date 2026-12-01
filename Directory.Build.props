@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <!-- Default app/package version. Release CI overrides via -p:Version= from the git tag. -->
+    <Version>0.7.0</Version>
+    <Authors>Nathan Laero</Authors>
+    <Company>Nathan Laero</Company>
+    <Product>RFI Inspector</Product>
+    <Copyright>Copyright (c) Nathan Laero</Copyright>
+    <!-- Allow restoring/compiling net*-windows TFMs on Linux agents (WPF still needs Windows to run). -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>

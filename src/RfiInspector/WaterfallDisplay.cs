@@ -7,15 +7,18 @@ namespace RfiInspector;
 
 /// <summary>
 /// Scrolling waterfall: newest spectrum row at the top; color encodes dB strength.
+/// Active interferers are overlaid as persistent vertical guides (not baked into heat history).
 /// </summary>
 public sealed class WaterfallDisplay
 {
     private WriteableBitmap? _bitmap;
-    private byte[]? _pixels;
+    private byte[]? _heat;
+    private byte[]? _composite;
     private int _width;
     private int _height;
     private double _viewMinHz;
     private double _viewMaxHz = StftConfig.DefaultViewMaxHz;
+    private IReadOnlyList<InterfererMarker> _markers = Array.Empty<InterfererMarker>();
 
     public ImageSource? Source => _bitmap;
 
@@ -41,42 +44,58 @@ public sealed class WaterfallDisplay
 
         _width = width;
         _height = height;
-        _pixels = new byte[width * height * 4];
+        _heat = new byte[width * height * 4];
+        _composite = new byte[width * height * 4];
         _bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
         Clear();
     }
 
     public void Clear()
     {
-        if (_bitmap is null || _pixels is null)
+        if (_bitmap is null || _heat is null || _composite is null)
         {
             return;
         }
 
-        for (int i = 0; i < _pixels.Length; i += 4)
+        for (int i = 0; i < _heat.Length; i += 4)
         {
-            _pixels[i] = 0x10;
-            _pixels[i + 1] = 0x14;
-            _pixels[i + 2] = 0x12;
-            _pixels[i + 3] = 0xFF;
+            _heat[i] = 0x10;
+            _heat[i + 1] = 0x14;
+            _heat[i + 2] = 0x12;
+            _heat[i + 3] = 0xFF;
         }
 
-        Flush();
+        _markers = Array.Empty<InterfererMarker>();
+        CompositeAndFlush();
     }
 
-    public void Push(SpectrumFrame frame)
+    /// <summary>
+    /// Updates live interferer guides without scrolling the heat map (e.g. after resize).
+    /// </summary>
+    public void SetActiveMarkers(IReadOnlyList<InterfererMarker>? markers)
     {
-        if (_bitmap is null || _pixels is null || _width < 1 || _height < 1)
+        _markers = markers ?? Array.Empty<InterfererMarker>();
+        CompositeAndFlush();
+    }
+
+    public void Push(SpectrumFrame frame, IReadOnlyList<InterfererMarker>? markers = null)
+    {
+        if (_bitmap is null || _heat is null || _composite is null || _width < 1 || _height < 1)
         {
             return;
+        }
+
+        if (markers is not null)
+        {
+            _markers = markers;
         }
 
         int stride = _width * 4;
 
-        // Scroll existing rows down by one.
+        // Scroll existing heat rows down by one.
         if (_height > 1)
         {
-            Buffer.BlockCopy(_pixels, 0, _pixels, stride, stride * (_height - 1));
+            Buffer.BlockCopy(_heat, 0, _heat, stride, stride * (_height - 1));
         }
 
         double viewMin = _viewMinHz;
@@ -103,23 +122,102 @@ public sealed class WaterfallDisplay
 
             MapHeat(t, out byte r, out byte g, out byte b);
             int i = x * 4;
-            _pixels[i] = b;
-            _pixels[i + 1] = g;
-            _pixels[i + 2] = r;
-            _pixels[i + 3] = 0xFF;
+            _heat[i] = b;
+            _heat[i + 1] = g;
+            _heat[i + 2] = r;
+            _heat[i + 3] = 0xFF;
         }
 
-        Flush();
+        CompositeAndFlush();
     }
 
-    private void Flush()
+    private void CompositeAndFlush()
     {
-        if (_bitmap is null || _pixels is null)
+        if (_bitmap is null || _heat is null || _composite is null)
         {
             return;
         }
 
-        _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), _pixels, _width * 4, 0);
+        Buffer.BlockCopy(_heat, 0, _composite, 0, _heat.Length);
+        DrawInterfererGuides(_composite);
+        _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), _composite, _width * 4, 0);
+    }
+
+    /// <summary>
+    /// Persistent dashed vertical guides + top-row ticks, composited each frame so they
+    /// do not scroll into the heat history.
+    /// </summary>
+    private void DrawInterfererGuides(byte[] pixels)
+    {
+        if (_markers.Count == 0 || _width < 1 || _height < 1)
+        {
+            return;
+        }
+
+        int stride = _width * 4;
+        double viewMin = _viewMinHz;
+        double viewMax = _viewMaxHz;
+        if (viewMax <= viewMin)
+        {
+            return;
+        }
+
+        double hzSpan = viewMax - viewMin;
+        int topTick = Math.Clamp(_height / 16, 3, 8);
+
+        foreach (var marker in _markers)
+        {
+            if (marker.AudioHz < viewMin || marker.AudioHz > viewMax)
+            {
+                continue;
+            }
+
+            double xNorm = (marker.AudioHz - viewMin) / hzSpan;
+            int x = (int)Math.Round(xNorm * (_width - 1));
+            x = Math.Clamp(x, 0, _width - 1);
+
+            var (r, g, b) = TrackColorPalette.ColorForTrack(marker.TrackId);
+
+            // Full-height dashed guide (every 4th row) — readable without washing out heat.
+            for (int y = topTick; y < _height; y += 4)
+            {
+                BlendPixel(pixels, stride, x, y, r, g, b, alpha: 150);
+            }
+
+            // Solid tick on the newest (top) rows so the live offset is obvious.
+            for (int y = 0; y < topTick; y++)
+            {
+                SetPixel(pixels, stride, x, y, r, g, b);
+                if (x > 0)
+                {
+                    BlendPixel(pixels, stride, x - 1, y, r, g, b, alpha: 110);
+                }
+
+                if (x + 1 < _width)
+                {
+                    BlendPixel(pixels, stride, x + 1, y, r, g, b, alpha: 110);
+                }
+            }
+        }
+    }
+
+    private static void SetPixel(byte[] pixels, int stride, int x, int y, byte r, byte g, byte b)
+    {
+        int i = y * stride + x * 4;
+        pixels[i] = b;
+        pixels[i + 1] = g;
+        pixels[i + 2] = r;
+        pixels[i + 3] = 0xFF;
+    }
+
+    private static void BlendPixel(byte[] pixels, int stride, int x, int y, byte r, byte g, byte b, byte alpha)
+    {
+        int i = y * stride + x * 4;
+        int inv = 255 - alpha;
+        pixels[i] = (byte)((pixels[i] * inv + b * alpha) / 255);
+        pixels[i + 1] = (byte)((pixels[i + 1] * inv + g * alpha) / 255);
+        pixels[i + 2] = (byte)((pixels[i + 2] * inv + r * alpha) / 255);
+        pixels[i + 3] = 0xFF;
     }
 
     /// <summary>

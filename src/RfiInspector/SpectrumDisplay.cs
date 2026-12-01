@@ -7,6 +7,7 @@ namespace RfiInspector;
 
 /// <summary>
 /// Live spectrum (frequency vs dB) rendered into a WriteableBitmap.
+/// Active interferers are marked with light vertical guides in track colors.
 /// </summary>
 public sealed class SpectrumDisplay
 {
@@ -69,7 +70,7 @@ public sealed class SpectrumDisplay
         _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), pixels, stride, 0);
     }
 
-    public void Render(SpectrumFrame frame)
+    public void Render(SpectrumFrame frame, IReadOnlyList<InterfererMarker>? markers = null)
     {
         if (_bitmap is null || _width < 1 || _height < 1)
         {
@@ -156,7 +157,77 @@ public sealed class SpectrumDisplay
             SetPixel(pixels, stride, x, _height - 1, 0x3A, 0x4A, 0x42);
         }
 
+        DrawInterfererMarkers(pixels, stride, markers, viewMin, viewMax);
+
         _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), pixels, stride, 0);
+    }
+
+    /// <summary>
+    /// Light dashed vertical guides + solid end ticks so markers stay readable without covering the plot.
+    /// </summary>
+    private void DrawInterfererMarkers(
+        byte[] pixels,
+        int stride,
+        IReadOnlyList<InterfererMarker>? markers,
+        double viewMin,
+        double viewMax)
+    {
+        if (markers is null || markers.Count == 0 || viewMax <= viewMin)
+        {
+            return;
+        }
+
+        double hzSpan = viewMax - viewMin;
+        int tickLen = Math.Clamp(_height / 12, 6, 14);
+
+        foreach (var marker in markers)
+        {
+            if (marker.AudioHz < viewMin || marker.AudioHz > viewMax)
+            {
+                continue;
+            }
+
+            double xNorm = (marker.AudioHz - viewMin) / hzSpan;
+            int x = (int)Math.Round(xNorm * (_width - 1));
+            x = Math.Clamp(x, 0, _width - 1);
+
+            var (r, g, b) = TrackColorPalette.ColorForTrack(marker.TrackId);
+
+            // Dashed guide (every 3rd pixel) keeps the spectrum curve visible underneath.
+            for (int y = tickLen; y < _height - tickLen; y += 3)
+            {
+                BlendPixel(pixels, stride, x, y, r, g, b, alpha: 160);
+            }
+
+            // Solid ticks at top and bottom for at-a-glance offset identification.
+            for (int y = 0; y < tickLen; y++)
+            {
+                SetPixel(pixels, stride, x, y, r, g, b);
+                if (x > 0)
+                {
+                    BlendPixel(pixels, stride, x - 1, y, r, g, b, alpha: 120);
+                }
+
+                if (x + 1 < _width)
+                {
+                    BlendPixel(pixels, stride, x + 1, y, r, g, b, alpha: 120);
+                }
+            }
+
+            for (int y = _height - tickLen; y < _height; y++)
+            {
+                SetPixel(pixels, stride, x, y, r, g, b);
+                if (x > 0)
+                {
+                    BlendPixel(pixels, stride, x - 1, y, r, g, b, alpha: 120);
+                }
+
+                if (x + 1 < _width)
+                {
+                    BlendPixel(pixels, stride, x + 1, y, r, g, b, alpha: 120);
+                }
+            }
+        }
     }
 
     private static void DrawLine(byte[] pixels, int stride, int x0, int y0, int x1, int y1, byte r, byte g, byte b)
@@ -204,6 +275,16 @@ public sealed class SpectrumDisplay
         pixels[i] = b;
         pixels[i + 1] = g;
         pixels[i + 2] = r;
+        pixels[i + 3] = 0xFF;
+    }
+
+    private static void BlendPixel(byte[] pixels, int stride, int x, int y, byte r, byte g, byte b, byte alpha)
+    {
+        int i = y * stride + x * 4;
+        int inv = 255 - alpha;
+        pixels[i] = (byte)((pixels[i] * inv + b * alpha) / 255);
+        pixels[i + 1] = (byte)((pixels[i + 1] * inv + g * alpha) / 255);
+        pixels[i + 2] = (byte)((pixels[i + 2] * inv + r * alpha) / 255);
         pixels[i + 3] = 0xFF;
     }
 }

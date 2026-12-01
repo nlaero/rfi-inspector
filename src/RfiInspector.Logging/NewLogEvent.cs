@@ -36,6 +36,15 @@ public sealed class NewLogDetection
 
     public int TrackId { get; init; }
 
+    /// <summary>
+    /// Durable source identity (audio-offset bin). Preferred over <see cref="TrackId"/> for
+    /// colors, labels, and clip-once anti-flood.
+    /// </summary>
+    public int SourceKey { get; init; }
+
+    /// <summary>Optional display-only harmonic family id.</summary>
+    public int? FamilyId { get; init; }
+
     /// <summary>Optional path to a band-limited WAV isolated for this interferer.</summary>
     public string? ClipPath { get; init; }
 }

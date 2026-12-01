@@ -96,6 +96,15 @@ public sealed class DetectionEventLoggerTests
         {
         }
 
+        public void UpsertSourceLabel(int sourceKey, string label, DateTimeOffset utc, long? detectionId = null)
+        {
+        }
+
+        public string? GetSourceLabel(int sourceKey) => null;
+
+        public IReadOnlyDictionary<int, string> GetAllSourceLabels() =>
+            new Dictionary<int, string>();
+
         public IReadOnlyList<LogEvent> GetRecentEvents(int limit = 100) => Array.Empty<LogEvent>();
 
         public IReadOnlyList<LogEvent> GetEventsBetween(DateTimeOffset fromUtc, DateTimeOffset toUtcInclusive) =>

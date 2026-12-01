@@ -18,6 +18,18 @@ public interface IEventStore : IDisposable
     /// </summary>
     void UpdateDetectionClipPath(long eventId, int trackId, string clipPath);
 
+    /// <summary>
+    /// Upserts an operator label for a durable <paramref name="sourceKey"/>.
+    /// Optional <paramref name="detectionId"/> links the label to a concrete detection row.
+    /// </summary>
+    void UpsertSourceLabel(int sourceKey, string label, DateTimeOffset utc, long? detectionId = null);
+
+    /// <summary>Returns the latest operator label for <paramref name="sourceKey"/>, if any.</summary>
+    string? GetSourceLabel(int sourceKey);
+
+    /// <summary>All source_key → label mappings currently stored.</summary>
+    IReadOnlyDictionary<int, string> GetAllSourceLabels();
+
     IReadOnlyList<LogEvent> GetRecentEvents(int limit = 100);
 
     IReadOnlyList<LogEvent> GetEventsBetween(DateTimeOffset fromUtc, DateTimeOffset toUtcInclusive);

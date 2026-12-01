@@ -35,7 +35,8 @@ public partial class MainWindow : Window
     private readonly HistoryTimelineDisplay _history = new();
     private readonly DispatcherTimer _uiTimer;
     private readonly List<SpectrumFrame> _frameScratch = new(8);
-    private readonly Dictionary<int, string> _trackClipPaths = new();
+    private readonly Dictionary<int, string> _sourceClipPaths = new();
+    private readonly Dictionary<int, string> _sourceLabels = new();
     private readonly ClipOnceTracker _clipOnce = new();
     private bool _historyScrollSync;
     private AudioLevelSample _latestLevel;
@@ -61,7 +62,7 @@ public partial class MainWindow : Window
     private int _historyWindowMinutes = 60;
     private string? _preferredDeviceId;
     private string? _selectedClipPath;
-    private int? _selectedTrackId;
+    private int? _selectedSourceKey;
 
     public MainWindow()
         : this(
@@ -852,7 +853,7 @@ public partial class MainWindow : Window
             _clipBuffer.Configure(48_000, _settings.ClipDurationSeconds);
             _eventLogger.ResetDebounce();
             _sessionStartUtc = DateTimeOffset.UtcNow;
-            _trackClipPaths.Clear();
+            _sourceClipPaths.Clear();
             _clipOnce.Clear();
             _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
             _spectrum.Clear();
@@ -1035,7 +1036,7 @@ public partial class MainWindow : Window
         }
 
         ShowHistoryMarker(hit);
-        SelectTrackInList(hit.TrackId);
+        SelectSourceInList(hit.SourceKey);
     }
 
     private void HistoryLegendItem_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1046,29 +1047,30 @@ public partial class MainWindow : Window
         }
 
         e.Handled = true;
-        var marker = _history.FindLatestMarker(item.TrackId);
+        var marker = _history.FindLatestMarker(item.SourceKey);
         if (marker is not null)
         {
             ShowHistoryMarker(marker);
         }
         else
         {
-            _selectedTrackId = item.TrackId;
+            _selectedSourceKey = item.SourceKey;
             HistorySelectionText.Text = item.Label;
             SelectionDetailText.Text = item.Label;
+            SyncSourceLabelEditor(item.SourceKey, item.Label);
         }
 
-        SelectTrackInList(item.TrackId);
+        SelectSourceInList(item.SourceKey);
     }
 
-    private void SelectTrackInList(int trackId)
+    private void SelectSourceInList(int sourceKey)
     {
         if (DetectionsList?.ItemsSource is not IEnumerable<DetectionListItem> items)
         {
             return;
         }
 
-        var match = items.FirstOrDefault(i => i.TrackId == trackId);
+        var match = items.FirstOrDefault(i => i.SourceKey == sourceKey);
         if (match is not null)
         {
             DetectionsList.SelectedItem = match;
@@ -1102,12 +1104,16 @@ public partial class MainWindow : Window
         }
 
         string? clip = det.ClipPath ?? item.Event.ClipPath;
+        string title = string.IsNullOrWhiteSpace(det.UserLabel)
+            ? $"src {det.IdentityKey}"
+            : det.UserLabel!;
         SelectionDetailText.Text =
-            $"{det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB · {det.DurationMs} ms"
+            $"{title} · {det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB · {det.DurationMs} ms"
             + $" · radio {item.FrequencyText} · event {item.TimeText}"
             + (string.IsNullOrWhiteSpace(clip) ? string.Empty : $" · {Path.GetFileName(clip)}");
         _selectedClipPath = clip;
-        _selectedTrackId = det.TrackId;
+        _selectedSourceKey = det.IdentityKey;
+        SyncSourceLabelEditor(det.IdentityKey, det.UserLabel);
         OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
     }
 
@@ -1149,28 +1155,117 @@ public partial class MainWindow : Window
         var evt = marker.Event;
         string? clip = det.ClipPath ?? evt.ClipPath;
         string local = evt.Utc.ToLocalTime().ToString("HH:mm:ss");
+        string title = string.IsNullOrWhiteSpace(det.UserLabel)
+            ? $"src {det.IdentityKey}"
+            : det.UserLabel!;
         HistorySelectionText.Text =
-            $"{local} · {det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB"
+            $"{local} · {title} · {det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB"
             + $" · radio {(evt.RadioHz <= 0 ? "—" : $"{evt.RadioHz / 1_000_000d:0.000} MHz")} {evt.Mode}"
             + (string.IsNullOrWhiteSpace(clip) ? string.Empty : $" · {Path.GetFileName(clip)}");
         SelectionDetailText.Text = HistorySelectionText.Text;
         _selectedClipPath = clip;
-        _selectedTrackId = det.TrackId;
+        _selectedSourceKey = det.IdentityKey;
+        SyncSourceLabelEditor(det.IdentityKey, det.UserLabel);
         OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
     }
 
     private void ShowDetectionDetail(DetectionListItem item)
     {
-        _selectedTrackId = item.TrackId;
+        _selectedSourceKey = item.SourceKey;
         _selectedClipPath = item.ClipPath
-            ?? (_trackClipPaths.TryGetValue(item.TrackId, out var path) ? path : null);
+            ?? (_sourceClipPaths.TryGetValue(item.SourceKey, out var path) ? path : null);
+        string family = string.IsNullOrWhiteSpace(item.FamilyHint) ? string.Empty : $" · {item.FamilyHint}";
         SelectionDetailText.Text =
-            $"{item.OffsetText} · {item.ClassificationText} · {item.SnrText} · {item.DurationText}"
-            + $" · {item.StatusText} · {item.SeenRangeText} · radio {item.RadioText}"
+            $"{item.SourceTitleText} · {item.OffsetText} · {item.ClassificationText} · {item.SnrText} · {item.DurationText}"
+            + $" · {item.StatusText} · {item.SeenRangeText} · radio {item.RadioText}{family}"
             + (string.IsNullOrWhiteSpace(_selectedClipPath)
                 ? " · no clip yet"
                 : $" · clip {Path.GetFileName(_selectedClipPath)}");
+        SyncSourceLabelEditor(item.SourceKey, item.UserLabel);
         OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
+    }
+
+    private void SyncSourceLabelEditor(int sourceKey, string? existingLabel)
+    {
+        if (SourceLabelBox is null || SaveSourceLabelButton is null)
+        {
+            return;
+        }
+
+        bool enabled = sourceKey > 0;
+        SourceLabelBox.IsEnabled = enabled;
+        SaveSourceLabelButton.IsEnabled = enabled;
+        if (!enabled)
+        {
+            SourceLabelBox.Text = string.Empty;
+            return;
+        }
+
+        if (_sourceLabels.TryGetValue(sourceKey, out var cached))
+        {
+            SourceLabelBox.Text = cached;
+        }
+        else
+        {
+            SourceLabelBox.Text = existingLabel ?? string.Empty;
+        }
+    }
+
+    private void SourceLabelBox_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            SaveSourceLabelButton_OnClick(sender, e);
+        }
+    }
+
+    private void SaveSourceLabelButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedSourceKey is not int sourceKey || sourceKey <= 0)
+        {
+            return;
+        }
+
+        string label = SourceLabelBox?.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            MessageBox.Show(
+                this,
+                "Enter a short name for this source (for example “LED shop light”).",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            _eventStore.UpsertSourceLabel(sourceKey, label, DateTimeOffset.UtcNow);
+            _sourceLabels[sourceKey] = label;
+            if (SelectionDetailText is not null && !SelectionDetailText.Text.Contains(label, StringComparison.Ordinal))
+            {
+                SelectionDetailText.Text = $"{label} · {SelectionDetailText.Text}";
+            }
+
+            // Refresh list/legend so the new name appears immediately.
+            if (_latestDetection is not null)
+            {
+                UpdateDetectionsUi(_latestDetection);
+            }
+
+            RefreshHistoryMap(force: true);
+            StatusText.Text = $"Labeled source {sourceKey} Hz as “{label}”.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Could not save label:\n\n{ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void RefreshDevices()
@@ -1354,7 +1449,10 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            list.Add(new InterfererMarker(track.TrackId, track.FrequencyHz));
+            int sourceKey = track.SourceKey > 0
+                ? track.SourceKey
+                : SourceIdentity.BinKey(track.FrequencyHz);
+            list.Add(new InterfererMarker(sourceKey, track.FrequencyHz));
         }
 
         return list;
@@ -1372,10 +1470,12 @@ public partial class MainWindow : Window
                 Classification = t.Classification.Category.ToString(),
                 DurationMs = (int)Math.Round(t.Duration.TotalMilliseconds),
                 TrackId = t.TrackId,
+                SourceKey = t.SourceKey > 0 ? t.SourceKey : SourceIdentity.BinKey(t.FrequencyHz),
+                FamilyId = t.FamilyId,
             })
             .ToList();
 
-        _clipOnce.PruneInactive(active.Select(d => d.TrackId));
+        _clipOnce.PruneInactive(active.Select(d => d.SourceKey > 0 ? d.SourceKey : d.TrackId));
 
         // Continuous SQLite history for the rolling chart (interval / change debounce).
         long? id = _eventLogger.Consider(
@@ -1385,7 +1485,7 @@ public partial class MainWindow : Window
             result.ActiveInterfererCount,
             active);
 
-        // Clips: once per identify (and again only on meaningful offset/SNR change) — not every log tick.
+        // Clips: once per durable source (and again only on meaningful offset/SNR change).
         var matching = ClipCaptureHelper.MatchingDetections(_settings, active);
         var needingClip = _clipOnce.NeedingClip(matching);
         if (id is not null && needingClip.Count > 0)
@@ -1404,14 +1504,15 @@ public partial class MainWindow : Window
                             snapshot,
                             sampleRate,
                             det.AudioHz);
+                        int sourceKey = det.SourceKey > 0 ? det.SourceKey : det.TrackId;
                         string path = ClipCaptureHelper.BuildClipFilePath(
                             dir,
                             id.Value,
-                            det.TrackId,
+                            sourceKey,
                             result.Utc);
                         WavFileWriter.WriteMono16(path, isolated, sampleRate);
                         _eventStore.UpdateDetectionClipPath(id.Value, det.TrackId, path);
-                        _trackClipPaths[det.TrackId] = path;
+                        _sourceClipPaths[sourceKey] = path;
                         _clipOnce.MarkClipped(det);
                         primaryClip ??= path;
                     }
@@ -1454,6 +1555,11 @@ public partial class MainWindow : Window
             var recent = _eventStore.GetRecentEvents(limit: 40);
             LogList.ItemsSource = recent.Select(e => new LogListItem(e)).ToList();
 
+            foreach (var kv in _eventStore.GetAllSourceLabels())
+            {
+                _sourceLabels[kv.Key] = kv.Value;
+            }
+
             foreach (var evt in recent)
             {
                 if (evt.Detections is null)
@@ -1465,7 +1571,12 @@ public partial class MainWindow : Window
                 {
                     if (!string.IsNullOrWhiteSpace(det.ClipPath))
                     {
-                        _trackClipPaths[det.TrackId] = det.ClipPath;
+                        _sourceClipPaths[det.IdentityKey] = det.ClipPath;
+                    }
+
+                    if (det.SourceKey > 0 && !string.IsNullOrWhiteSpace(det.UserLabel))
+                    {
+                        _sourceLabels[det.SourceKey] = det.UserLabel!;
                     }
                 }
             }
@@ -1517,7 +1628,7 @@ public partial class MainWindow : Window
             string follow = _history.IsFollowingLive ? " · live" : " · scrolled";
             int tracks = _history.Legend.Count;
             HistoryAxisText.Text =
-                $"SNR (dB) vs time · showing {fromLocal}–{toLocal}{follow} · {tracks} interferer line{(tracks == 1 ? string.Empty : "s")} · click a line or legend";
+                $"SNR (dB) vs time · showing {fromLocal}–{toLocal}{follow} · {tracks} source line{(tracks == 1 ? string.Empty : "s")} · click a line or legend";
             SyncHistoryScrollBar();
         }
         catch (Exception ex)
@@ -1544,27 +1655,34 @@ public partial class MainWindow : Window
 
     private void UpdateDetectionsUi(DetectionResult result)
     {
-        InterfererCountText.Text = $"Interferers: {result.ActiveInterfererCount}";
+        int distinctSources = result.Tracks
+            .Where(t => t.IsActive)
+            .Select(t => t.SourceKey > 0 ? t.SourceKey : SourceIdentity.BinKey(t.FrequencyHz))
+            .Distinct()
+            .Count();
+        InterfererCountText.Text = $"Sources: {distinctSources} · clusters {result.ActiveInterfererCount}";
 
         var cat = _latestCat ?? _frequency.Latest;
-        int? keepTrackId = _selectedTrackId
-            ?? (DetectionsList.SelectedItem as DetectionListItem)?.TrackId;
+        int? keepSourceKey = _selectedSourceKey
+            ?? (DetectionsList.SelectedItem as DetectionListItem)?.SourceKey;
 
         var items = result.Tracks
             .OrderByDescending(t => t.IsActive)
             .ThenByDescending(t => t.SnrDb)
             .Take(40)
-            .Select(t => new DetectionListItem(
-                t,
-                cat.FrequencyHz,
-                cat.Mode,
-                _trackClipPaths.TryGetValue(t.TrackId, out var clip) ? clip : null))
+            .Select(t =>
+            {
+                int key = t.SourceKey > 0 ? t.SourceKey : SourceIdentity.BinKey(t.FrequencyHz);
+                _sourceLabels.TryGetValue(key, out var label);
+                _sourceClipPaths.TryGetValue(key, out var clip);
+                return new DetectionListItem(t, cat.FrequencyHz, cat.Mode, clip, label);
+            })
             .ToList();
         DetectionsList.ItemsSource = items;
 
-        if (keepTrackId is int tid)
+        if (keepSourceKey is int sk)
         {
-            var match = items.FirstOrDefault(i => i.TrackId == tid);
+            var match = items.FirstOrDefault(i => i.SourceKey == sk);
             if (match is not null)
             {
                 DetectionsList.SelectedItem = match;
@@ -1574,20 +1692,31 @@ public partial class MainWindow : Window
 
     private void ClearDetectionsUi()
     {
-        InterfererCountText.Text = "Interferers: 0";
+        InterfererCountText.Text = "Sources: 0";
         DetectionsList.ItemsSource = null;
-        _selectedTrackId = null;
+        _selectedSourceKey = null;
         _selectedClipPath = null;
         _latestDetection = null;
         if (SelectionDetailText is not null)
         {
             SelectionDetailText.Text =
-                "Select an interferer, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip.";
+                "Select a source, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip.";
         }
 
         if (OpenClipButton is not null)
         {
             OpenClipButton.IsEnabled = false;
+        }
+
+        if (SourceLabelBox is not null)
+        {
+            SourceLabelBox.Text = string.Empty;
+            SourceLabelBox.IsEnabled = false;
+        }
+
+        if (SaveSourceLabelButton is not null)
+        {
+            SaveSourceLabelButton.IsEnabled = false;
         }
     }
 

@@ -3,11 +3,12 @@ using System.Windows.Media;
 namespace RfiInspector;
 
 /// <summary>
-/// Stable per-track colors shared by the history chart, spectrum, waterfall, and legend.
+/// Stable per-source colors shared by the history chart, spectrum, waterfall, and legend.
+/// Prefer durable <c>source_key</c> over ephemeral track ids.
 /// </summary>
 public static class TrackColorPalette
 {
-    /// <summary>Distinct palette; color for a track is stable for that track id.</summary>
+    /// <summary>Distinct palette; color for a source is stable for that identity key.</summary>
     private static readonly (byte r, byte g, byte b)[] Colors =
     {
         (0xE0, 0xC3, 0x5A), // gold
@@ -26,17 +27,25 @@ public static class TrackColorPalette
 
     public static int PaletteLength => Colors.Length;
 
-    public static (byte r, byte g, byte b) ColorForTrack(int trackId)
+    /// <summary>Color for a durable source key (or legacy track id).</summary>
+    public static (byte r, byte g, byte b) ColorForSource(int sourceKey)
     {
-        int idx = trackId <= 0
+        int idx = sourceKey == 0
             ? 0
-            : (trackId - 1) % Colors.Length;
+            : Math.Abs(sourceKey) % Colors.Length;
         return Colors[idx];
     }
+
+    /// <summary>Legacy alias — prefer <see cref="ColorForSource"/>.</summary>
+    public static (byte r, byte g, byte b) ColorForTrack(int trackId) => ColorForSource(trackId);
 
     public static Color ToWpfColor((byte r, byte g, byte b) rgb) =>
         Color.FromRgb(rgb.r, rgb.g, rgb.b);
 }
 
 /// <summary>Live interferer to mark on spectrum / waterfall at an audio offset.</summary>
-public readonly record struct InterfererMarker(int TrackId, double AudioHz);
+public readonly record struct InterfererMarker(int SourceKey, double AudioHz)
+{
+    /// <summary>Legacy alias for callers still using TrackId naming.</summary>
+    public int TrackId => SourceKey;
+}

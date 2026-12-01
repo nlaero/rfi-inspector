@@ -123,6 +123,41 @@ public sealed class SqliteEventStoreTests : IDisposable
     }
 
     [Fact]
+    public void UpsertSourceLabel_RoundTripsAndAttachesOnRead()
+    {
+        long id = _store.InsertEvent(new NewLogEvent
+        {
+            Utc = DateTimeOffset.Parse("2026-11-30T20:00:00Z"),
+            RadioHz = 28_074_000,
+            Mode = "USB",
+            InterfererCount = 1,
+            Detections =
+            [
+                new NewLogDetection
+                {
+                    AudioHz = 1470,
+                    SnrDb = 16,
+                    Classification = "PowerLineBuzz",
+                    DurationMs = 2000,
+                    TrackId = 5,
+                    SourceKey = 1470,
+                },
+            ],
+        });
+
+        _store.UpsertSourceLabel(1470, "LED shop light", DateTimeOffset.UtcNow, detectionId: null);
+        Assert.Equal("LED shop light", _store.GetSourceLabel(1470));
+
+        var evt = _store.GetRecentEvents(1)[0];
+        Assert.Equal(id, evt.Id);
+        Assert.Equal(1470, evt.Detections[0].SourceKey);
+        Assert.Equal("LED shop light", evt.Detections[0].UserLabel);
+
+        _store.UpsertSourceLabel(1470, "PSU A", DateTimeOffset.UtcNow);
+        Assert.Equal("PSU A", _store.GetAllSourceLabels()[1470]);
+    }
+
+    [Fact]
     public void InsertAndUpdate_ClipPathRoundTrips()
     {
         long id = _store.InsertEvent(new NewLogEvent

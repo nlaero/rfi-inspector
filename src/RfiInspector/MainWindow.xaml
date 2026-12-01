@@ -25,7 +25,7 @@
                      FontWeight="SemiBold"
                      Foreground="{StaticResource AccentBrush}"/>
           <TextBlock x:Name="SubtitleText"
-                     Text="Rolling interference chart · per-interferer detail · isolated clips"
+                     Text="Rolling interference chart · durable sources · isolated clips"
                      Foreground="{StaticResource MutedBrush}"
                      Margin="0,4,0,0"/>
         </StackPanel>
@@ -251,7 +251,7 @@
                                  FontWeight="SemiBold"
                                  FontSize="15"/>
                       <TextBlock x:Name="HistoryAxisText"
-                                 Text="SNR (dB) vs time · one colored line per interferer · click a line or legend"
+                                 Text="SNR (dB) vs time · one colored line per source · click a line or legend"
                                  Foreground="{StaticResource MutedBrush}"
                                  FontSize="11"
                                  Margin="0,2,0,0"/>
@@ -264,7 +264,7 @@
                                FontSize="11"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"
-                               Text="Scroll left for older history · Live pins to the newest edge · legend maps color → interferer."/>
+                               Text="Scroll left for older history · Live pins to the newest edge · legend maps color → source."/>
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -314,7 +314,7 @@
                                    Margin="0,0,0,4"/>
                         <TextBlock DockPanel.Dock="Bottom"
                                    x:Name="HistoryLegendEmptyText"
-                                   Text="No interferers in this window"
+                                   Text="No sources in this window"
                                    Foreground="{StaticResource MutedBrush}"
                                    FontSize="10"
                                    TextWrapping="Wrap"
@@ -442,9 +442,9 @@
                       Margin="0,0,0,8">
                 <DockPanel>
                   <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <TextBlock Text="Interferers"
+                    <TextBlock Text="Sources"
                                FontWeight="SemiBold"/>
-                    <TextBlock Text="Select for detail · offset · class · SNR · duration · seen"
+                    <TextBlock Text="Durable offset sources · phenotype class is secondary · select to label"
                                Foreground="{StaticResource MutedBrush}"
                                FontSize="11"
                                Margin="0,2,0,0"
@@ -482,8 +482,9 @@
                               <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Grid.Column="0"
-                                       Text="{Binding OffsetText}"
-                                       FontWeight="SemiBold"/>
+                                       Text="{Binding SourceTitleText}"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
                             <TextBlock Grid.Row="0" Grid.Column="1"
                                        Text="{Binding StatusText}"
                                        Foreground="{StaticResource MutedBrush}"
@@ -492,12 +493,15 @@
                                        Margin="0,2,0,0"
                                        Foreground="{StaticResource AccentBrush}"
                                        FontSize="12"
-                                       Text="{Binding ClassificationText}"/>
+                                       Text="{Binding SourceSubtitleText}"
+                                       TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                        Margin="0,2,0,0"
                                        Foreground="{StaticResource MutedBrush}"
                                        FontSize="11"
                                        TextWrapping="Wrap">
+                              <Run Text="{Binding OffsetText, Mode=OneWay}"/>
+                              <Run Text=" · "/>
                               <Run Text="{Binding SnrText, Mode=OneWay}"/>
                               <Run Text=" · "/>
                               <Run Text="{Binding DurationText, Mode=OneWay}"/>
@@ -527,15 +531,37 @@
                             Padding="10,3"
                             IsEnabled="False"
                             Click="OpenClipButton_OnClick"/>
-                    <TextBlock Text="Selected interferer"
+                    <TextBlock Text="Selected source"
                                FontWeight="SemiBold"
                                VerticalAlignment="Center"/>
                   </DockPanel>
                   <TextBlock x:Name="SelectionDetailText"
+                             DockPanel.Dock="Top"
                              Foreground="{StaticResource MutedBrush}"
                              FontSize="12"
                              TextWrapping="Wrap"
-                             Text="Select an interferer, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip."/>
+                             Margin="0,0,0,8"
+                             Text="Select a source, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip."/>
+                  <Grid DockPanel.Dock="Bottom">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SourceLabelBox"
+                             Grid.Column="0"
+                             MinHeight="28"
+                             Padding="4,2"
+                             IsEnabled="False"
+                             ToolTip="Name this durable source (saved in user_labels)"
+                             KeyDown="SourceLabelBox_OnKeyDown"/>
+                    <Button x:Name="SaveSourceLabelButton"
+                            Grid.Column="1"
+                            Margin="8,0,0,0"
+                            Padding="10,3"
+                            Content="Label source"
+                            IsEnabled="False"
+                            Click="SaveSourceLabelButton_OnClick"/>
+                  </Grid>
                 </DockPanel>
               </Border>
 
@@ -968,11 +994,11 @@
                            FontSize="15"
                            Margin="0,0,0,10"/>
                 <CheckBox x:Name="SaveClipsCheckBox"
-                          Content="Save isolated interferer clips (WAV once per identify / change)"
+                          Content="Save isolated source clips (WAV once per source / meaningful change)"
                           VerticalAlignment="Center"
                           Checked="SaveClipsCheckBox_OnChanged"
                           Unchecked="SaveClipsCheckBox_OnChanged"/>
-                <TextBlock Text="Band-limited per interferer — not continuous re-recording while it stays the same."
+                <TextBlock Text="Band-limited per durable source — not continuous re-recording while it stays the same."
                            Foreground="{StaticResource MutedBrush}"
                            FontSize="11"
                            Margin="22,4,0,0"

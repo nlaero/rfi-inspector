@@ -191,7 +191,7 @@ public sealed class SpectrumDisplay
             int x = (int)Math.Round(xNorm * (_width - 1));
             x = Math.Clamp(x, 0, _width - 1);
 
-            var (r, g, b) = TrackColorPalette.ColorForTrack(marker.TrackId);
+            var (r, g, b) = TrackColorPalette.ColorForSource(marker.SourceKey);
 
             // Dashed guide (every 3rd pixel) keeps the spectrum curve visible underneath.
             for (int y = tickLen; y < _height - tickLen; y += 3)

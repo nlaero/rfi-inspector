@@ -3,11 +3,16 @@ using RfiInspector.Analysis;
 namespace RfiInspector;
 
 /// <summary>
-/// Row model for the detections ListView (one tracked interferer).
+/// Row model for the detections ListView (one tracked interferer / durable source).
 /// </summary>
 public sealed class DetectionListItem
 {
-    public DetectionListItem(SignalTrack track, long radioHz = 0, string mode = "UNK", string? clipPath = null)
+    public DetectionListItem(
+        SignalTrack track,
+        long radioHz = 0,
+        string mode = "UNK",
+        string? clipPath = null,
+        string? userLabel = null)
     {
         Track = track ?? throw new ArgumentNullException(nameof(track));
         OffsetHz = track.FrequencyHz;
@@ -20,6 +25,8 @@ public sealed class DetectionListItem
         RadioHz = radioHz;
         Mode = string.IsNullOrWhiteSpace(mode) ? "UNK" : mode;
         ClipPath = clipPath;
+        UserLabel = string.IsNullOrWhiteSpace(userLabel) ? null : userLabel.Trim();
+        FamilyHint = track.FamilyHint;
     }
 
     public SignalTrack Track { get; }
@@ -44,13 +51,44 @@ public sealed class DetectionListItem
 
     public string? ClipPath { get; }
 
+    public string? UserLabel { get; }
+
+    public string? FamilyHint { get; }
+
     public int TrackId => Track.TrackId;
+
+    public int SourceKey => Track.SourceKey > 0
+        ? Track.SourceKey
+        : SourceIdentity.BinKey(Track.FrequencyHz);
+
+    public int IdentityKey => SourceKey;
 
     public string OffsetText => $"{OffsetHz:0} Hz";
 
     public string SnrText => $"{SnrDb:0.0} dB";
 
     public string ClassificationText => FormatCategory(Classification.Category);
+
+    public string SourceTitleText =>
+        string.IsNullOrWhiteSpace(UserLabel)
+            ? SourceIdentity.DefaultDisplayName(SourceKey)
+            : UserLabel!;
+
+    public string SourceSubtitleText
+    {
+        get
+        {
+            string baseLine = string.IsNullOrWhiteSpace(UserLabel)
+                ? ClassificationText
+                : $"{OffsetText} · {ClassificationText}";
+            if (!string.IsNullOrWhiteSpace(FamilyHint))
+            {
+                return $"{baseLine} · {FamilyHint}";
+            }
+
+            return baseLine;
+        }
+    }
 
     public string DurationText
     {
@@ -81,7 +119,7 @@ public sealed class DetectionListItem
     public string ClipStatusText => string.IsNullOrWhiteSpace(ClipPath) ? string.Empty : " · clip";
 
     public string DetailSummary =>
-        $"{OffsetText} · {ClassificationText} · {SnrText} · {DurationText}{ClipStatusText}";
+        $"{SourceTitleText} · {OffsetText} · {ClassificationText} · {SnrText} · {DurationText}{ClipStatusText}";
 
     public static string FormatCategory(SignalCategory category) => category switch
     {

@@ -7,7 +7,7 @@ namespace RfiInspector;
 
 /// <summary>
 /// Rolling interference chart: SNR (dB) vs time.
-/// One continuous colored polyline per interferer track, with a legend key.
+/// One continuous colored polyline per durable source, with a legend key.
 /// </summary>
 public sealed class HistoryTimelineDisplay
 {
@@ -157,7 +157,7 @@ public sealed class HistoryTimelineDisplay
         double snrSpan = Math.Max(1.0, _viewMaxSnrDb - _viewMinSnrDb);
 
         // Collect samples in/near the view, grouped by track.
-        var byTrack = new Dictionary<int, List<TimelineSample>>();
+        var bySource = new Dictionary<int, List<TimelineSample>>();
         foreach (var evt in events)
         {
             if (evt.Detections is null || evt.Detections.Count == 0)
@@ -174,10 +174,11 @@ public sealed class HistoryTimelineDisplay
 
             foreach (var det in evt.Detections)
             {
-                if (!byTrack.TryGetValue(det.TrackId, out var list))
+                int key = det.IdentityKey;
+                if (!bySource.TryGetValue(key, out var list))
                 {
                     list = new List<TimelineSample>();
-                    byTrack[det.TrackId] = list;
+                    bySource[key] = list;
                 }
 
                 list.Add(new TimelineSample(evt, det));
@@ -188,10 +189,10 @@ public sealed class HistoryTimelineDisplay
         var segments = new List<TimelineSegment>();
         var legend = new List<TimelineLegendItem>();
 
-        foreach (var (trackId, samples) in byTrack.OrderBy(kv => kv.Key))
+        foreach (var (sourceKey, samples) in bySource.OrderBy(kv => kv.Key))
         {
             samples.Sort((a, b) => a.Event.Utc.CompareTo(b.Event.Utc));
-            var color = ColorForTrack(trackId);
+            var color = ColorForSource(sourceKey);
             var points = new List<(int x, int y, TimelineSample sample)>(samples.Count);
 
             foreach (var sample in samples)
@@ -212,17 +213,17 @@ public sealed class HistoryTimelineDisplay
             {
                 var (x0, y0, _) = points[i - 1];
                 var (x1, y1, _) = points[i];
-                // Skip absurd jumps (likely different incarnations sharing an id across sessions).
+                // Skip absurd jumps (gaps / clock skew).
                 if (Math.Abs(x1 - x0) > _width * 2 || Math.Abs(y1 - y0) > _height * 2)
                 {
                     continue;
                 }
 
                 DrawThickLine(pixels, stride, x0, y0, x1, y1, color, thickness: 2);
-                segments.Add(new TimelineSegment(trackId, x0, y0, x1, y1, points[i].sample));
+                segments.Add(new TimelineSegment(sourceKey, x0, y0, x1, y1, points[i].sample));
             }
 
-            // Vertex markers for hit-testing and single-point tracks.
+            // Vertex markers for hit-testing and single-point sources.
             foreach (var (cx, cy, sample) in points)
             {
                 if (cx < -4 || cx > _width + 4 || cy < -4 || cy > _height + 4)
@@ -252,7 +253,7 @@ public sealed class HistoryTimelineDisplay
 
             var latest = samples[^1];
             legend.Add(new TimelineLegendItem(
-                trackId,
+                sourceKey,
                 FormatLegendLabel(latest.Detection),
                 color));
         }
@@ -260,8 +261,8 @@ public sealed class HistoryTimelineDisplay
         // Legend ordered by latest SNR (stronger first) so loud interferers sit at the top.
         legend.Sort((a, b) =>
         {
-            var sa = byTrack[a.TrackId][^1].Detection.SnrDb;
-            var sb = byTrack[b.TrackId][^1].Detection.SnrDb;
+            var sa = bySource[a.SourceKey][^1].Detection.SnrDb;
+            var sb = bySource[b.SourceKey][^1].Detection.SnrDb;
             return sb.CompareTo(sa);
         });
 
@@ -287,7 +288,7 @@ public sealed class HistoryTimelineDisplay
                 bestDist = d;
                 // Prefer the sample closer in X to the click.
                 double midX = (seg.X0 + seg.X1) / 2.0;
-                var color = ColorForTrack(seg.TrackId);
+                var color = ColorForSource(seg.SourceKey);
                 bestMarker = new TimelineMarker(
                     seg.Sample.Event,
                     seg.Sample.Detection,
@@ -312,13 +313,13 @@ public sealed class HistoryTimelineDisplay
         return bestMarker;
     }
 
-    /// <summary>Latest marker for a track id in the current render, if any.</summary>
-    public TimelineMarker? FindLatestMarker(int trackId)
+    /// <summary>Latest marker for a durable source key in the current render, if any.</summary>
+    public TimelineMarker? FindLatestMarker(int sourceKey)
     {
         TimelineMarker? best = null;
         foreach (var m in _markers)
         {
-            if (m.Detection.TrackId != trackId)
+            if (m.SourceKey != sourceKey)
             {
                 continue;
             }
@@ -332,20 +333,29 @@ public sealed class HistoryTimelineDisplay
         return best;
     }
 
-    public static (byte r, byte g, byte b) ColorForTrack(int trackId) =>
-        TrackColorPalette.ColorForTrack(trackId);
+    public static (byte r, byte g, byte b) ColorForSource(int sourceKey) =>
+        TrackColorPalette.ColorForSource(sourceKey);
+
+    /// <summary>Legacy alias for <see cref="ColorForSource"/>.</summary>
+    public static (byte r, byte g, byte b) ColorForTrack(int trackId) => ColorForSource(trackId);
 
     public static Color ToWpfColor((byte r, byte g, byte b) rgb) =>
         TrackColorPalette.ToWpfColor(rgb);
 
     /// <summary>
-    /// Legend label keeps offset/class/id for identification; plotted Y is SNR.
+    /// Legend label prefers operator name, then offset/class/source key; plotted Y is SNR.
     /// </summary>
     public static string FormatLegendLabel(LogDetection detection)
     {
         ArgumentNullException.ThrowIfNull(detection);
         string cls = FormatClassification(detection.Classification);
-        return $"{detection.AudioHz:0} Hz · {cls} · id {detection.TrackId}";
+        int key = detection.IdentityKey;
+        if (!string.IsNullOrWhiteSpace(detection.UserLabel))
+        {
+            return $"{detection.UserLabel} · {detection.AudioHz:0} Hz · {cls}";
+        }
+
+        return $"{detection.AudioHz:0} Hz · {cls} · src {key}";
     }
 
     public static string FormatClassification(string classification) =>
@@ -546,7 +556,7 @@ public sealed class HistoryTimelineDisplay
     private readonly record struct TimelineSample(LogEvent Event, LogDetection Detection);
 
     private readonly record struct TimelineSegment(
-        int TrackId,
+        int SourceKey,
         int X0,
         int Y0,
         int X1,
@@ -568,7 +578,7 @@ public sealed class TimelineMarker
         Detection = detection ?? throw new ArgumentNullException(nameof(detection));
         PixelX = pixelX;
         PixelY = pixelY;
-        Color = color ?? HistoryTimelineDisplay.ColorForTrack(detection.TrackId);
+        Color = color ?? HistoryTimelineDisplay.ColorForSource(detection.IdentityKey);
     }
 
     public LogEvent Event { get; }
@@ -581,22 +591,28 @@ public sealed class TimelineMarker
 
     public (byte r, byte g, byte b) Color { get; }
 
-    public int TrackId => Detection.TrackId;
+    public int SourceKey => Detection.IdentityKey;
+
+    /// <summary>Legacy alias — prefer <see cref="SourceKey"/>.</summary>
+    public int TrackId => SourceKey;
 }
 
-/// <summary>Legend row: color swatch → interferer label.</summary>
+/// <summary>Legend row: color swatch → interferer / source label.</summary>
 public sealed class TimelineLegendItem
 {
-    public TimelineLegendItem(int trackId, string label, (byte r, byte g, byte b) color)
+    public TimelineLegendItem(int sourceKey, string label, (byte r, byte g, byte b) color)
     {
-        TrackId = trackId;
+        SourceKey = sourceKey;
         Label = label ?? throw new ArgumentNullException(nameof(label));
         Color = color;
         SwatchBrush = new SolidColorBrush(HistoryTimelineDisplay.ToWpfColor(color));
         SwatchBrush.Freeze();
     }
 
-    public int TrackId { get; }
+    public int SourceKey { get; }
+
+    /// <summary>Legacy alias — prefer <see cref="SourceKey"/>.</summary>
+    public int TrackId => SourceKey;
 
     public string Label { get; }
 

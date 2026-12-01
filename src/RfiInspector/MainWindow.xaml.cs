@@ -26,6 +26,10 @@ public partial class MainWindow : Window
     private readonly UserSettings _settings;
     private readonly AudioClipBuffer _clipBuffer;
     private readonly UpdateService _updates;
+    private readonly MitigationAdvisor _mitigationAdvisor = new();
+    private readonly ScaffoldingHrdMitigationClient _mitigationClient = new();
+    private readonly MitigationApplySession _mitigationSession;
+    private readonly SqliteMitigationStore _mitigationStore;
     private readonly SpectrumDisplay _spectrum = new();
     private readonly WaterfallDisplay _waterfall = new();
     private readonly HistoryTimelineDisplay _history = new();
@@ -41,12 +45,18 @@ public partial class MainWindow : Window
     private SpectrumFrame? _latestSpectrum;
     private IReadOnlyList<InterfererMarker> _latestMarkers = Array.Empty<InterfererMarker>();
     private FrequencyReading? _latestCat;
+    private DetectionResult? _latestDetection;
+    private MitigationAdvice? _latestAdvice;
+    private ModeFamily? _familyOverride;
+    private ModeFamily? _lastResolvedFamily;
     private bool _catUiSync;
     private bool _settingsUiSync;
     private bool _deviceComboSync;
     private bool _historyUiSync;
+    private bool _familyUiSync;
     private bool _updateCheckInProgress;
     private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastMitigationRefresh = DateTimeOffset.MinValue;
     private DateTimeOffset _sessionStartUtc = DateTimeOffset.UtcNow;
     private int _historyWindowMinutes = 60;
     private string? _preferredDeviceId;
@@ -82,6 +92,11 @@ public partial class MainWindow : Window
         _eventLogger = new DetectionEventLogger(_eventStore, TimeSpan.FromSeconds(5));
         _clipBuffer = new AudioClipBuffer(_settings.ClipDurationSeconds);
         _updates = new UpdateService();
+        _mitigationSession = new MitigationApplySession(_mitigationClient);
+        _mitigationStore = new SqliteMitigationStore(
+            _eventStore is SqliteEventStore sqlite
+                ? sqlite.DatabasePath
+                : SqliteEventStore.DefaultDatabasePath);
         InitializeComponent();
 
         ApplyWindowLayoutFromSettings();
@@ -141,6 +156,7 @@ public partial class MainWindow : Window
         InitializeSettingsUi();
         InitializeCatUi();
         InitializeHistoryWindowUi();
+        InitializeMitigationUi();
         RefreshDevices();
         RefreshLogUi(force: true);
         UpdateSettingsStatusText();
@@ -149,6 +165,7 @@ public partial class MainWindow : Window
         UpdateSnrThresholdLabel();
         UpdateCompactStatus();
         ClearDetectionsUi();
+        RefreshRecommendations(force: true);
         _frequency.Start();
         ApplyFrequencyReading(_frequency.Latest);
 
@@ -340,6 +357,7 @@ public partial class MainWindow : Window
             // Best-effort shutdown.
         }
 
+        _mitigationStore.Dispose();
         _eventStore.Dispose();
     }
 
@@ -350,11 +368,40 @@ public partial class MainWindow : Window
         {
             SnrThresholdSlider.Value = _settings.SnrThresholdDb;
             SaveClipsCheckBox.IsChecked = _settings.SaveAudioClips;
+            AllowMitigationApplyCheckBox.IsChecked = _settings.AllowMitigationApplyViaHrd;
+            AllowApplyFilterCheckBox.IsChecked = _settings.AllowApplyFilter;
+            AllowApplyNotchCheckBox.IsChecked = _settings.AllowApplyNotch;
+            AllowApplyNrNbCheckBox.IsChecked = _settings.AllowApplyNrNb;
+            AllowApplyAgcCheckBox.IsChecked = _settings.AllowApplyAgc;
+            RememberFamilyOverrideCheckBox.IsChecked = _settings.RememberMitigationFamilyOverride;
+            UpdateMitigationCategoryEnabledState();
         }
         finally
         {
             _settingsUiSync = false;
         }
+    }
+
+    private void InitializeMitigationUi()
+    {
+        if (_settings.RememberMitigationFamilyOverride
+            && Enum.TryParse(_settings.LastMitigationFamilyOverride, ignoreCase: true, out ModeFamily remembered))
+        {
+            _familyOverride = remembered;
+        }
+
+        _familyUiSync = true;
+        try
+        {
+            SelectFamilyRadio(_familyOverride ?? ModeFamily.Digital);
+        }
+        finally
+        {
+            _familyUiSync = false;
+        }
+
+        UpdateApplyControlsVisibility();
+        RefreshAppliedChangesUi();
     }
 
     private void InitializeCatUi()
@@ -567,6 +614,15 @@ public partial class MainWindow : Window
         {
             HrdAudioHintText.Visibility = kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        // Mitigation apply is offered when Ham Radio Deluxe (or another writable CAT path later) is selected.
+        if (MitigationApplySettingsPanel is not null)
+        {
+            MitigationApplySettingsPanel.Visibility =
+                kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        UpdateApplyControlsVisibility();
     }
 
     private void ApplyCatSettingsFromUi()
@@ -633,6 +689,7 @@ public partial class MainWindow : Window
 
             _settings.SnrThresholdDb = (float)SnrThresholdSlider.Value;
             _settings.SaveAudioClips = SaveClipsCheckBox.IsChecked == true;
+            SyncMitigationSettingsFromUi();
             SyncUserSettingsFromCat(_frequency.Settings);
             _settingsStore.Save(_settings);
             UpdateSettingsStatusText();
@@ -640,6 +697,70 @@ public partial class MainWindow : Window
         catch
         {
             // Persistence must not break the monitoring loop.
+        }
+    }
+
+    private void SyncMitigationSettingsFromUi()
+    {
+        if (AllowMitigationApplyCheckBox is null)
+        {
+            return;
+        }
+
+        _settings.AllowMitigationApplyViaHrd = AllowMitigationApplyCheckBox.IsChecked == true;
+        _settings.AllowApplyFilter = AllowApplyFilterCheckBox.IsChecked == true;
+        _settings.AllowApplyNotch = AllowApplyNotchCheckBox.IsChecked == true;
+        _settings.AllowApplyNrNb = AllowApplyNrNbCheckBox.IsChecked == true;
+        _settings.AllowApplyAgc = AllowApplyAgcCheckBox.IsChecked == true;
+        _settings.RememberMitigationFamilyOverride = RememberFamilyOverrideCheckBox.IsChecked == true;
+        _settings.LastMitigationFamilyOverride = _familyOverride?.ToString();
+    }
+
+    private void MitigationApplySettings_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_settingsUiSync)
+        {
+            return;
+        }
+
+        SyncMitigationSettingsFromUi();
+        UpdateMitigationCategoryEnabledState();
+        UpdateApplyControlsVisibility();
+        PersistSettings();
+        RefreshRecommendations(force: true);
+    }
+
+    private void UpdateMitigationCategoryEnabledState()
+    {
+        bool allow = AllowMitigationApplyCheckBox?.IsChecked == true;
+        if (AllowApplyFilterCheckBox is not null)
+        {
+            AllowApplyFilterCheckBox.IsEnabled = allow;
+        }
+
+        if (AllowApplyNotchCheckBox is not null)
+        {
+            AllowApplyNotchCheckBox.IsEnabled = allow;
+        }
+
+        if (AllowApplyNrNbCheckBox is not null)
+        {
+            AllowApplyNrNbCheckBox.IsEnabled = allow;
+        }
+
+        if (AllowApplyAgcCheckBox is not null)
+        {
+            AllowApplyAgcCheckBox.IsEnabled = allow;
+        }
+    }
+
+    private void UpdateApplyControlsVisibility()
+    {
+        bool hrd = TryGetSelectedFrequencySource(out var kind) && kind == FrequencySourceKind.Hrd;
+        bool allow = hrd && _settings.AllowMitigationApplyViaHrd;
+        if (ApplyControlsPanel is not null)
+        {
+            ApplyControlsPanel.Visibility = allow ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -706,6 +827,7 @@ public partial class MainWindow : Window
         }
 
         UpdateCompactStatus();
+        RefreshRecommendations(force: false);
     }
 
     private void StartButton_OnClick(object sender, RoutedEventArgs e)
@@ -1215,8 +1337,10 @@ public partial class MainWindow : Window
 
         if (lastDetection is not null)
         {
+            _latestDetection = lastDetection;
             UpdateDetectionsUi(lastDetection);
             ConsiderLogging(lastDetection);
+            RefreshRecommendations(force: false);
         }
     }
 
@@ -1454,6 +1578,7 @@ public partial class MainWindow : Window
         DetectionsList.ItemsSource = null;
         _selectedTrackId = null;
         _selectedClipPath = null;
+        _latestDetection = null;
         if (SelectionDetailText is not null)
         {
             SelectionDetailText.Text =
@@ -1463,6 +1588,529 @@ public partial class MainWindow : Window
         if (OpenClipButton is not null)
         {
             OpenClipButton.IsEnabled = false;
+        }
+    }
+
+    private void FamilyRadio_OnChecked(object sender, RoutedEventArgs e)
+    {
+        if (_familyUiSync)
+        {
+            return;
+        }
+
+        ModeFamily? selected = GetSelectedFamilyFromRadio();
+        if (selected is null)
+        {
+            return;
+        }
+
+        _familyOverride = selected;
+        if (_settings.RememberMitigationFamilyOverride)
+        {
+            _settings.LastMitigationFamilyOverride = selected.Value.ToString();
+            PersistSettings();
+        }
+
+        RefreshRecommendations(force: true);
+    }
+
+    private ModeFamily? GetSelectedFamilyFromRadio()
+    {
+        if (FamilyDigitalRadio?.IsChecked == true)
+        {
+            return ModeFamily.Digital;
+        }
+
+        if (FamilyVoiceRadio?.IsChecked == true)
+        {
+            return ModeFamily.Voice;
+        }
+
+        if (FamilyCwRadio?.IsChecked == true)
+        {
+            return ModeFamily.Cw;
+        }
+
+        return null;
+    }
+
+    private void SelectFamilyRadio(ModeFamily family)
+    {
+        _familyUiSync = true;
+        try
+        {
+            if (FamilyDigitalRadio is not null)
+            {
+                FamilyDigitalRadio.IsChecked = family == ModeFamily.Digital;
+            }
+
+            if (FamilyVoiceRadio is not null)
+            {
+                FamilyVoiceRadio.IsChecked = family == ModeFamily.Voice;
+            }
+
+            if (FamilyCwRadio is not null)
+            {
+                FamilyCwRadio.IsChecked = family == ModeFamily.Cw;
+            }
+        }
+        finally
+        {
+            _familyUiSync = false;
+        }
+    }
+
+    private ModeFamily GetDisplayFamily(ModeFamilyResolution resolution)
+    {
+        if (_settings.RememberMitigationFamilyOverride
+            && Enum.TryParse(_settings.LastMitigationFamilyOverride, ignoreCase: true, out ModeFamily remembered))
+        {
+            _familyOverride ??= remembered;
+        }
+
+        if (_familyOverride is ModeFamily overrideFamily)
+        {
+            return overrideFamily;
+        }
+
+        return resolution.Family ?? ModeFamily.Digital;
+    }
+
+    private void RefreshRecommendations(bool force)
+    {
+        if (RecommendationsList is null)
+        {
+            return;
+        }
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (!force && (now - _lastMitigationRefresh).TotalSeconds < 2)
+        {
+            return;
+        }
+
+        _lastMitigationRefresh = now;
+
+        var cat = _latestCat ?? _frequency.Latest;
+        var resolution = ModeFamilyResolver.Resolve(cat.Mode, cat.FrequencyHz);
+
+        // When CAT family changes and we are not remembering an override, follow CAT.
+        if (!_settings.RememberMitigationFamilyOverride
+            && resolution.Family is ModeFamily resolved
+            && _lastResolvedFamily is ModeFamily previous
+            && resolved != previous)
+        {
+            _familyOverride = null;
+            SelectFamilyRadio(resolved);
+            if (StatusText is not null)
+            {
+                StatusText.Text =
+                    $"Mode is now {ModeFamilyResolver.DisplayName(resolved)} — review {ModeFamilyResolver.DisplayName(resolved)} recommendations.";
+            }
+        }
+
+        if (resolution.Family is ModeFamily fam)
+        {
+            _lastResolvedFamily = fam;
+            if (_familyOverride is null)
+            {
+                SelectFamilyRadio(fam);
+            }
+        }
+
+        ModeFamily displayFamily = GetDisplayFamily(resolution);
+        if (ModeUnknownBannerText is not null)
+        {
+            ModeUnknownBannerText.Visibility = resolution.IsUnknown
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            ModeUnknownBannerText.Text = resolution.Reason;
+        }
+
+        var tracks = BuildMitigationTracks();
+        float? rms = _hasLevel ? _latestLevel.RmsDbFs : null;
+        float? peak = _hasLevel ? ToDbFs(_peakHoldLinear) : null;
+        int activeCount = _latestDetection?.ActiveInterfererCount
+            ?? tracks.Count(t => t.IsActive && !t.IsLegitimateTraffic);
+
+        var context = new MitigationContext(
+            tracks,
+            cat.FrequencyHz,
+            cat.Mode,
+            resolution.Family,
+            displayFamily,
+            activeCount,
+            (float)StftConfig.DefaultViewMaxHz,
+            (float)SnrThresholdSlider.Value,
+            rms,
+            peak);
+
+        _latestAdvice = _mitigationAdvisor.Build(context);
+        if (RecommendationsHeaderText is not null)
+        {
+            RecommendationsHeaderText.Text = _latestAdvice.HeaderLine(cat.FrequencyHz);
+        }
+
+        if (RecommendationsSummaryText is not null)
+        {
+            RecommendationsSummaryText.Text = _latestAdvice.Summary;
+        }
+
+        bool allowSelect = _settings.AllowMitigationApplyViaHrd
+            && TryGetSelectedFrequencySource(out var kind)
+            && kind == FrequencySourceKind.Hrd;
+
+        var previouslySelected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (RecommendationsList.ItemsSource is IEnumerable<RecommendationListItem> existing)
+        {
+            foreach (var item in existing.Where(i => i.IsSelected))
+            {
+                previouslySelected.Add(item.Id);
+            }
+        }
+
+        var cards = _latestAdvice.ForFamily(displayFamily)
+            .Select(r =>
+            {
+                var item = new RecommendationListItem(r, allowSelect && IsCategoryAllowed(r));
+                if (previouslySelected.Contains(r.Id) && item.IsSelectable)
+                {
+                    item.IsSelected = true;
+                }
+
+                return item;
+            })
+            .ToList();
+        RecommendationsList.ItemsSource = cards;
+        UpdateApplyControlsVisibility();
+    }
+
+    private bool IsCategoryAllowed(MitigationRecommendation recommendation)
+    {
+        if (!_settings.AllowMitigationApplyViaHrd)
+        {
+            return false;
+        }
+
+        string control = recommendation.MachineControlName ?? recommendation.SuggestedControl;
+        if (control.Contains("Filter", StringComparison.OrdinalIgnoreCase)
+            || control.Contains("width", StringComparison.OrdinalIgnoreCase))
+        {
+            return _settings.AllowApplyFilter;
+        }
+
+        if (control.Contains("Notch", StringComparison.OrdinalIgnoreCase))
+        {
+            return _settings.AllowApplyNotch;
+        }
+
+        if (control.Contains("NR", StringComparison.OrdinalIgnoreCase)
+            || control.Contains("NB", StringComparison.OrdinalIgnoreCase)
+            || control.Contains("Noise", StringComparison.OrdinalIgnoreCase)
+            || control.Contains("blanker", StringComparison.OrdinalIgnoreCase))
+        {
+            return _settings.AllowApplyNrNb;
+        }
+
+        if (control.Contains("AGC", StringComparison.OrdinalIgnoreCase))
+        {
+            return _settings.AllowApplyAgc;
+        }
+
+        // Combined AGC/NR/NB card — require AGC or NR/NB category.
+        if (recommendation.Id.Contains("agc-nr", StringComparison.OrdinalIgnoreCase))
+        {
+            return _settings.AllowApplyAgc || _settings.AllowApplyNrNb;
+        }
+
+        return false;
+    }
+
+    private List<MitigationTrackInfo> BuildMitigationTracks()
+    {
+        if (_latestDetection is { Tracks.Count: > 0 })
+        {
+            return _latestDetection.Tracks
+                .Select(MitigationTrackInfo.FromSignalTrack)
+                .ToList();
+        }
+
+        // Fall back to SQLite window matching the history chart span.
+        try
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset from = _historyWindowMinutes <= 0
+                ? _sessionStartUtc
+                : now.AddMinutes(-_historyWindowMinutes);
+            var events = _eventStore.GetEventsBetween(from, now.AddSeconds(1));
+            var tracks = new List<MitigationTrackInfo>();
+            int id = 1;
+            foreach (var evt in events)
+            {
+                foreach (var det in evt.Detections)
+                {
+                    tracks.Add(new MitigationTrackInfo(
+                        id++,
+                        det.AudioHz,
+                        det.SnrDb,
+                        MitigationTrackInfo.ParseCategory(det.Classification),
+                        det.DurationMs,
+                        intermittency: 0f,
+                        isActive: true));
+                }
+            }
+
+            return tracks;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async void ApplySelectedButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (!_settings.AllowMitigationApplyViaHrd)
+        {
+            MessageBox.Show(
+                this,
+                "Enable “Allow applying recommended radio settings via Ham Radio Deluxe” under Settings first.",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        if (RecommendationsList.ItemsSource is not IEnumerable<RecommendationListItem> items)
+        {
+            return;
+        }
+
+        var selected = items
+            .Where(i => i.IsSelected && i.IsSelectable)
+            .Select(i => i.Recommendation)
+            .Where(r => r.AutoApplicable
+                        && !string.IsNullOrWhiteSpace(r.MachineControlName)
+                        && !string.IsNullOrWhiteSpace(r.MachineValue))
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(
+                this,
+                "Select one or more auto-applicable recommendations in the active family first.",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var cat = _latestCat ?? _frequency.Latest;
+        ModeFamily family = GetDisplayFamily(ModeFamilyResolver.Resolve(cat.Mode, cat.FrequencyHz));
+        string familyName = ModeFamilyResolver.DisplayName(family);
+
+        var lines = selected.Select(r =>
+            $"• {r.SuggestedControl}: → {r.MachineValue} ({r.Id})");
+        string body =
+            $"Apply {selected.Count} {familyName} suggestion(s) via Ham Radio Deluxe?\n"
+            + $"(Mode family: {familyName} · CAT mode: {cat.Mode})\n\n"
+            + string.Join("\n", lines)
+            + "\n\nA snapshot of current values will be saved. You can Undo or Revert all."
+            + "\n\nNote: this build uses a safe scaffolding client — Ham Radio Deluxe is not written until a verified path is enabled.";
+
+        var answer = MessageBox.Show(
+            this,
+            body,
+            "Apply via Ham Radio Deluxe",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.OK)
+        {
+            return;
+        }
+
+        var requests = selected
+            .Select(r => new MitigationApplyRequest(r.Id, r.MachineControlName!, r.MachineValue!))
+            .ToList();
+
+        try
+        {
+            var result = await _mitigationSession.ApplyAsync(
+                    requests,
+                    familyName,
+                    cat.Mode)
+                .ConfigureAwait(true);
+
+            if (_mitigationSession.SessionSnapshot is { } snap)
+            {
+                _mitigationStore.SaveSnapshot(
+                    _mitigationSession.SessionId,
+                    familyName,
+                    cat.Mode,
+                    snap);
+            }
+
+            foreach (var entry in result.Entries)
+            {
+                _mitigationStore.InsertAppliedChange(new MitigationChangeRecord
+                {
+                    Utc = entry.Utc,
+                    SessionId = entry.SessionId,
+                    BatchId = entry.BatchId,
+                    ModeFamily = entry.ModeFamily,
+                    CatMode = entry.CatMode,
+                    RecommendationId = entry.RecommendationId,
+                    ControlName = entry.ControlName,
+                    BeforeValue = entry.BeforeValue,
+                    AfterValue = entry.AfterValue,
+                    Status = entry.Status.ToString(),
+                    Message = entry.Message,
+                    Scaffolded = entry.Scaffolded,
+                });
+            }
+
+            RefreshAppliedChangesUi();
+            StatusText.Text = result.Message;
+            if (!result.Success)
+            {
+                MessageBox.Show(
+                    this,
+                    result.Message,
+                    "RFI Inspector",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Apply failed: {ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void UndoLastButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var result = await _mitigationSession.UndoLastAsync().ConfigureAwait(true);
+            foreach (var entry in result.Entries)
+            {
+                _mitigationStore.UpdateAppliedChangeStatus(
+                    entry.ControlName,
+                    entry.SessionId,
+                    entry.Status.ToString(),
+                    entry.Message);
+            }
+
+            RefreshAppliedChangesUi();
+            StatusText.Text = result.Message;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Undo failed: {ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void RevertAllButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            "Revert all applied mitigation changes to the pre-session snapshot?",
+            "Revert all",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _mitigationSession.RevertAllAsync().ConfigureAwait(true);
+            foreach (var entry in result.Entries)
+            {
+                _mitigationStore.UpdateAppliedChangeStatus(
+                    entry.ControlName,
+                    entry.SessionId,
+                    entry.Status.ToString(),
+                    entry.Message);
+            }
+
+            RefreshAppliedChangesUi();
+            StatusText.Text = result.Message;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Revert failed: {ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void CopyAppliedButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (AppliedChangesList.ItemsSource is not IEnumerable<AppliedChangeListItem> items)
+        {
+            return;
+        }
+
+        string text = string.Join(
+            Environment.NewLine,
+            items.Select(i => i.SummaryText));
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(text);
+            StatusText.Text = "Applied changes copied to clipboard.";
+        }
+        catch
+        {
+            StatusText.Text = "Could not copy applied changes.";
+        }
+    }
+
+    private void RefreshAppliedChangesUi()
+    {
+        if (AppliedChangesList is null || AppliedChangesExpander is null)
+        {
+            return;
+        }
+
+        var items = _mitigationSession.History
+            .Select(e => new AppliedChangeListItem(e))
+            .ToList();
+        AppliedChangesList.ItemsSource = items;
+        AppliedChangesExpander.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (items.Count > 0)
+        {
+            AppliedChangesExpander.IsExpanded = true;
+        }
+
+        if (UndoLastButton is not null)
+        {
+            UndoLastButton.IsEnabled = _mitigationSession.CanUndo;
+        }
+
+        if (RevertAllButton is not null)
+        {
+            RevertAllButton.IsEnabled = _mitigationSession.HasActiveChanges
+                || _mitigationSession.SessionSnapshot is { Count: > 0 };
         }
     }
 

@@ -76,4 +76,33 @@ public sealed class UserSettings
         "ImpulseSpike",
         "Unknown",
     ];
+
+    // --- Mitigation apply (opt-in; default off) ---
+
+    /// <summary>
+    /// When true, Monitor may offer Apply for recommendations via Ham Radio Deluxe
+    /// (still requires an explicit confirm). Default off — never silent writes.
+    /// </summary>
+    public bool AllowMitigationApplyViaHrd { get; set; }
+
+    /// <summary>When true with Allow on, Filter-category recommendations may be selected for apply.</summary>
+    public bool AllowApplyFilter { get; set; }
+
+    /// <summary>When true with Allow on, Notch recommendations may be selected for apply.</summary>
+    public bool AllowApplyNotch { get; set; }
+
+    /// <summary>When true with Allow on, NR/NB recommendations may be selected for apply.</summary>
+    public bool AllowApplyNrNb { get; set; }
+
+    /// <summary>When true with Allow on, AGC recommendations may be selected for apply.</summary>
+    public bool AllowApplyAgc { get; set; }
+
+    /// <summary>
+    /// When true, remember the last Digital/Voice/CW tab override across sessions.
+    /// Default off — always follow CAT (+ dial heuristic).
+    /// </summary>
+    public bool RememberMitigationFamilyOverride { get; set; }
+
+    /// <summary>Last operator family override when <see cref="RememberMitigationFamilyOverride"/> is on (Digital|Voice|Cw).</summary>
+    public string? LastMitigationFamilyOverride { get; set; }
 }

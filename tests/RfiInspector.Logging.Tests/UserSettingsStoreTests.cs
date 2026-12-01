@@ -39,6 +39,12 @@ public sealed class UserSettingsStoreTests : IDisposable
         Assert.Equal("Manual", s.FrequencySource);
         Assert.True(s.SaveAudioClips);
         Assert.Contains("SteadyCarrier", s.ClipCategories);
+        Assert.False(s.AllowMitigationApplyViaHrd);
+        Assert.False(s.AllowApplyFilter);
+        Assert.False(s.AllowApplyNotch);
+        Assert.False(s.AllowApplyNrNb);
+        Assert.False(s.AllowApplyAgc);
+        Assert.False(s.RememberMitigationFamilyOverride);
     }
 
     [Fact]
@@ -66,6 +72,13 @@ public sealed class UserSettingsStoreTests : IDisposable
             ClipDirectory = Path.Combine(_dir, "clips"),
             ClipCategories = ["SteadyCarrier", "Unknown"],
             ClipMinIntervalSeconds = 20,
+            AllowMitigationApplyViaHrd = true,
+            AllowApplyFilter = true,
+            AllowApplyNotch = false,
+            AllowApplyNrNb = true,
+            AllowApplyAgc = true,
+            RememberMitigationFamilyOverride = true,
+            LastMitigationFamilyOverride = "Digital",
         };
 
         store.Save(original);
@@ -87,6 +100,13 @@ public sealed class UserSettingsStoreTests : IDisposable
         Assert.Equal(4.5, loaded.ClipDurationSeconds);
         Assert.Equal(2, loaded.ClipCategories.Count);
         Assert.Contains("SteadyCarrier", loaded.ClipCategories);
+        Assert.True(loaded.AllowMitigationApplyViaHrd);
+        Assert.True(loaded.AllowApplyFilter);
+        Assert.False(loaded.AllowApplyNotch);
+        Assert.True(loaded.AllowApplyNrNb);
+        Assert.True(loaded.AllowApplyAgc);
+        Assert.True(loaded.RememberMitigationFamilyOverride);
+        Assert.Equal("Digital", loaded.LastMitigationFamilyOverride);
     }
 
     [Fact]

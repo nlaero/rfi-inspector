@@ -9,7 +9,7 @@ namespace RfiInspector.Logging;
 public static class CsvEventExporter
 {
     public const string Header =
-        "event_id,event_utc,radio_hz,mode,interferer_count,notes,clip_path,detection_id,audio_hz,snr_db,classification,duration_ms,track_id";
+        "event_id,event_utc,radio_hz,mode,interferer_count,notes,clip_path,detection_id,audio_hz,snr_db,classification,duration_ms,track_id,detection_clip_path";
 
     public static string Export(IEnumerable<LogEvent> events)
     {
@@ -65,7 +65,7 @@ public static class CsvEventExporter
 
         if (detection is null)
         {
-            sb.Append(",,,,,");
+            sb.Append(",,,,,,");
         }
         else
         {
@@ -80,6 +80,8 @@ public static class CsvEventExporter
             sb.Append(detection.DurationMs.ToString(CultureInfo.InvariantCulture));
             sb.Append(',');
             sb.Append(detection.TrackId.ToString(CultureInfo.InvariantCulture));
+            sb.Append(',');
+            sb.Append(Escape(detection.ClipPath));
         }
 
         sb.AppendLine();

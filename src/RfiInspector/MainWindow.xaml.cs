@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,8 +28,12 @@ public partial class MainWindow : Window
     private readonly UpdateService _updates;
     private readonly SpectrumDisplay _spectrum = new();
     private readonly WaterfallDisplay _waterfall = new();
+    private readonly HistoryTimelineDisplay _history = new();
     private readonly DispatcherTimer _uiTimer;
     private readonly List<SpectrumFrame> _frameScratch = new(8);
+    private readonly Dictionary<int, string> _trackClipPaths = new();
+    private readonly ClipOnceTracker _clipOnce = new();
+    private bool _historyScrollSync;
     private AudioLevelSample _latestLevel;
     private bool _hasLevel;
     private double _peakHoldLinear;
@@ -38,10 +43,14 @@ public partial class MainWindow : Window
     private bool _catUiSync;
     private bool _settingsUiSync;
     private bool _deviceComboSync;
+    private bool _historyUiSync;
     private bool _updateCheckInProgress;
     private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
-    private DateTimeOffset _lastClipUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _sessionStartUtc = DateTimeOffset.UtcNow;
+    private int _historyWindowMinutes = 60;
     private string? _preferredDeviceId;
+    private string? _selectedClipPath;
+    private int? _selectedTrackId;
 
     public MainWindow()
         : this(
@@ -79,6 +88,7 @@ public partial class MainWindow : Window
 
         _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
+        _history.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _detection.Config.SnrThresholdDb = _settings.SnrThresholdDb;
         _preferredDeviceId = _settings.SelectedDeviceId;
 
@@ -127,6 +137,7 @@ public partial class MainWindow : Window
     {
         InitializeSettingsUi();
         InitializeCatUi();
+        InitializeHistoryWindowUi();
         RefreshDevices();
         RefreshLogUi(force: true);
         UpdateSettingsStatusText();
@@ -139,6 +150,24 @@ public partial class MainWindow : Window
 
         // Quiet launch check — only prompts when a newer release exists.
         _ = CheckForUpdatesAsync(interactive: false);
+    }
+
+    private void InitializeHistoryWindowUi()
+    {
+        _historyUiSync = true;
+        try
+        {
+            HistoryWindowCombo.Items.Clear();
+            HistoryWindowCombo.Items.Add(new HistoryWindowChoice(15, "Last 15 min"));
+            HistoryWindowCombo.Items.Add(new HistoryWindowChoice(60, "Last hour"));
+            HistoryWindowCombo.Items.Add(new HistoryWindowChoice(0, "Session"));
+            HistoryWindowCombo.SelectedIndex = 1;
+            _historyWindowMinutes = 60;
+        }
+        finally
+        {
+            _historyUiSync = false;
+        }
     }
 
     private async void CheckUpdatesButton_OnClick(object sender, RoutedEventArgs e)
@@ -663,9 +692,14 @@ public partial class MainWindow : Window
             _clipBuffer.Clear();
             _clipBuffer.Configure(48_000, _settings.ClipDurationSeconds);
             _eventLogger.ResetDebounce();
+            _sessionStartUtc = DateTimeOffset.UtcNow;
+            _trackClipPaths.Clear();
+            _clipOnce.Clear();
             _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
             _spectrum.Clear();
             _waterfall.Clear();
+            _history.Clear();
+            HistoryImage.Source = _history.Source;
             ClearDetectionsUi();
             _capture.StartMonitoring(device.Id, latencyMilliseconds: 20);
             SetMonitoringUi($"Monitoring: {device.FriendlyName}");
@@ -751,6 +785,193 @@ public partial class MainWindow : Window
         int h = Math.Max(8, (int)e.NewSize.Height);
         _waterfall.EnsureSize(w, h);
         WaterfallImage.Source = _waterfall.Source;
+    }
+
+    private void HistoryHost_OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int w = Math.Max(8, (int)e.NewSize.Width);
+        int h = Math.Max(8, (int)e.NewSize.Height);
+        _history.EnsureSize(w, h);
+        HistoryImage.Source = _history.Source;
+        RefreshHistoryMap(force: true);
+    }
+
+    private void HistoryWindowCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_historyUiSync)
+        {
+            return;
+        }
+
+        if (HistoryWindowCombo.SelectedItem is HistoryWindowChoice choice)
+        {
+            _historyWindowMinutes = choice.Minutes;
+            RefreshHistoryMap(force: true);
+        }
+    }
+
+    private void HistoryScrollBar_OnScroll(object sender, System.Windows.Controls.Primitives.ScrollEventArgs e) =>
+        ApplyHistoryScrollFromBar();
+
+    private void HistoryScrollBar_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
+        ApplyHistoryScrollFromBar();
+
+    private void HistoryLiveButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        _history.FollowLive();
+        SyncHistoryScrollBar();
+        RefreshHistoryMap(force: true);
+    }
+
+    private void ApplyHistoryScrollFromBar()
+    {
+        if (_historyScrollSync || HistoryScrollBar is null)
+        {
+            return;
+        }
+
+        _history.SetScrollNorm(HistoryScrollBar.Value);
+        RefreshHistoryMap(force: true);
+    }
+
+    private void SyncHistoryScrollBar()
+    {
+        if (HistoryScrollBar is null)
+        {
+            return;
+        }
+
+        _historyScrollSync = true;
+        try
+        {
+            HistoryScrollBar.Value = _history.ScrollNorm;
+        }
+        finally
+        {
+            _historyScrollSync = false;
+        }
+    }
+
+    private void HistoryImage_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (HistoryImage.Source is null || HistoryImage.ActualWidth <= 0 || HistoryImage.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var pos = e.GetPosition(HistoryImage);
+        double scaleX = _history.Source is System.Windows.Media.Imaging.BitmapSource bmp
+            ? bmp.PixelWidth / HistoryImage.ActualWidth
+            : 1.0;
+        double scaleY = _history.Source is System.Windows.Media.Imaging.BitmapSource bmpY
+            ? bmpY.PixelHeight / HistoryImage.ActualHeight
+            : 1.0;
+        var hit = _history.HitTest(pos.X * scaleX, pos.Y * scaleY);
+        if (hit is null)
+        {
+            HistorySelectionText.Text = "No marker near click.";
+            return;
+        }
+
+        ShowHistoryMarker(hit);
+    }
+
+    private void DetectionsList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DetectionsList.SelectedItem is DetectionListItem item)
+        {
+            ShowDetectionDetail(item);
+        }
+    }
+
+    private void LogList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LogList.SelectedItem is not LogListItem item)
+        {
+            return;
+        }
+
+        var det = item.Event.Detections?.OrderByDescending(d => d.SnrDb).FirstOrDefault();
+        if (det is null)
+        {
+            SelectionDetailText.Text =
+                $"{item.FrequencyText} · {item.TimeText} · interferers {item.Event.InterfererCount}"
+                + (string.IsNullOrWhiteSpace(item.Event.ClipPath) ? string.Empty : $" · clip {Path.GetFileName(item.Event.ClipPath)}");
+            _selectedClipPath = item.Event.ClipPath;
+            OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
+            return;
+        }
+
+        string? clip = det.ClipPath ?? item.Event.ClipPath;
+        SelectionDetailText.Text =
+            $"{det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB · {det.DurationMs} ms"
+            + $" · radio {item.FrequencyText} · event {item.TimeText}"
+            + (string.IsNullOrWhiteSpace(clip) ? string.Empty : $" · {Path.GetFileName(clip)}");
+        _selectedClipPath = clip;
+        _selectedTrackId = det.TrackId;
+        OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
+    }
+
+    private void OpenClipButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedClipPath) || !File.Exists(_selectedClipPath))
+        {
+            MessageBox.Show(
+                this,
+                "No clip file is available for this selection yet.",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _selectedClipPath,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Could not open clip:\n\n{ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void ShowHistoryMarker(TimelineMarker marker)
+    {
+        var det = marker.Detection;
+        var evt = marker.Event;
+        string? clip = det.ClipPath ?? evt.ClipPath;
+        string local = evt.Utc.ToLocalTime().ToString("HH:mm:ss");
+        HistorySelectionText.Text =
+            $"{local} · {det.AudioHz:0} Hz · {det.Classification} · {det.SnrDb:0.0} dB"
+            + $" · radio {(evt.RadioHz <= 0 ? "—" : $"{evt.RadioHz / 1_000_000d:0.000} MHz")} {evt.Mode}"
+            + (string.IsNullOrWhiteSpace(clip) ? string.Empty : $" · {Path.GetFileName(clip)}");
+        SelectionDetailText.Text = HistorySelectionText.Text;
+        _selectedClipPath = clip;
+        _selectedTrackId = det.TrackId;
+        OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
+    }
+
+    private void ShowDetectionDetail(DetectionListItem item)
+    {
+        _selectedTrackId = item.TrackId;
+        _selectedClipPath = item.ClipPath
+            ?? (_trackClipPaths.TryGetValue(item.TrackId, out var path) ? path : null);
+        SelectionDetailText.Text =
+            $"{item.OffsetText} · {item.ClassificationText} · {item.SnrText} · {item.DurationText}"
+            + $" · {item.StatusText} · {item.SeenRangeText} · radio {item.RadioText}"
+            + (string.IsNullOrWhiteSpace(_selectedClipPath)
+                ? " · no clip yet"
+                : $" · clip {Path.GetFileName(_selectedClipPath)}");
+        OpenClipButton.IsEnabled = !string.IsNullOrWhiteSpace(_selectedClipPath) && File.Exists(_selectedClipPath);
     }
 
     private void RefreshDevices()
@@ -931,16 +1152,9 @@ public partial class MainWindow : Window
             })
             .ToList();
 
-        bool wantClip = ClipCaptureHelper.ShouldCapture(_settings, active)
-            && ClipCaptureHelper.IntervalElapsed(result.Utc, _lastClipUtc, _settings);
-        float[]? snapshot = null;
-        int sampleRate = 0;
-        if (wantClip)
-        {
-            snapshot = _clipBuffer.Snapshot();
-            sampleRate = _clipBuffer.SampleRate;
-        }
+        _clipOnce.PruneInactive(active.Select(d => d.TrackId));
 
+        // Continuous SQLite history for the rolling chart (interval / change debounce).
         long? id = _eventLogger.Consider(
             result.Utc,
             cat.FrequencyHz,
@@ -948,19 +1162,46 @@ public partial class MainWindow : Window
             result.ActiveInterfererCount,
             active);
 
-        if (id is not null && wantClip && snapshot is { Length: > 0 } && sampleRate > 0)
+        // Clips: once per identify (and again only on meaningful offset/SNR change) — not every log tick.
+        var matching = ClipCaptureHelper.MatchingDetections(_settings, active);
+        var needingClip = _clipOnce.NeedingClip(matching);
+        if (id is not null && needingClip.Count > 0)
         {
-            try
+            float[] snapshot = _clipBuffer.Snapshot();
+            int sampleRate = _clipBuffer.SampleRate;
+            if (snapshot.Length > 0 && sampleRate > 0)
             {
-                string dir = UserSettingsStore.ResolveClipDirectory(_settings);
-                string path = ClipCaptureHelper.BuildClipFilePath(dir, id.Value, result.Utc);
-                WavFileWriter.WriteMono16(path, snapshot, sampleRate);
-                _eventStore.UpdateEventClipPath(id.Value, path);
-                _lastClipUtc = result.Utc;
-            }
-            catch
-            {
-                // Clip write failure must not break monitoring / logging.
+                try
+                {
+                    string dir = UserSettingsStore.ResolveClipDirectory(_settings);
+                    string? primaryClip = null;
+                    foreach (var det in needingClip.OrderByDescending(d => d.SnrDb))
+                    {
+                        float[] isolated = BandLimitedClipIsolator.Isolate(
+                            snapshot,
+                            sampleRate,
+                            det.AudioHz);
+                        string path = ClipCaptureHelper.BuildClipFilePath(
+                            dir,
+                            id.Value,
+                            det.TrackId,
+                            result.Utc);
+                        WavFileWriter.WriteMono16(path, isolated, sampleRate);
+                        _eventStore.UpdateDetectionClipPath(id.Value, det.TrackId, path);
+                        _trackClipPaths[det.TrackId] = path;
+                        _clipOnce.MarkClipped(det);
+                        primaryClip ??= path;
+                    }
+
+                    if (primaryClip is not null)
+                    {
+                        _eventStore.UpdateEventClipPath(id.Value, primaryClip);
+                    }
+                }
+                catch
+                {
+                    // Clip write failure must not break monitoring / logging.
+                }
             }
         }
 
@@ -989,6 +1230,24 @@ public partial class MainWindow : Window
             LogCountText.Text = $"SQLite · {count} event(s)";
             var recent = _eventStore.GetRecentEvents(limit: 40);
             LogList.ItemsSource = recent.Select(e => new LogListItem(e)).ToList();
+
+            foreach (var evt in recent)
+            {
+                if (evt.Detections is null)
+                {
+                    continue;
+                }
+
+                foreach (var det in evt.Detections)
+                {
+                    if (!string.IsNullOrWhiteSpace(det.ClipPath))
+                    {
+                        _trackClipPaths[det.TrackId] = det.ClipPath;
+                    }
+                }
+            }
+
+            RefreshHistoryMap(force: true);
         }
         catch (Exception ex)
         {
@@ -996,24 +1255,98 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RefreshHistoryMap(bool force)
+    {
+        _ = force;
+        if (HistoryImage is null)
+        {
+            return;
+        }
+
+        try
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset historyFrom = _historyWindowMinutes <= 0
+                ? _sessionStartUtc
+                : now.AddMinutes(-_historyWindowMinutes);
+            if (historyFrom > now)
+            {
+                historyFrom = now.AddMinutes(-1);
+            }
+
+            // Visible window ~1/4 of the selected history span (min 5 min), with scrollback over the rest.
+            double visibleMinutes = _historyWindowMinutes <= 0
+                ? Math.Max(5.0, (now - _sessionStartUtc).TotalMinutes / 4.0)
+                : Math.Max(5.0, _historyWindowMinutes / 4.0);
+            if (visibleMinutes > 60)
+            {
+                visibleMinutes = 60;
+            }
+
+            _history.SetHistorySpan(historyFrom, now, TimeSpan.FromMinutes(visibleMinutes));
+            var events = _eventStore.GetEventsBetween(historyFrom, now.AddSeconds(1));
+            _history.Render(events);
+            HistoryImage.Source = _history.Source;
+
+            string fromLocal = _history.ViewFromUtc.ToLocalTime().ToString("HH:mm:ss");
+            string toLocal = _history.ViewToUtc.ToLocalTime().ToString("HH:mm:ss");
+            string follow = _history.IsFollowingLive ? " · live" : " · scrolled";
+            HistoryAxisText.Text =
+                $"Offset Hz vs time · showing {fromLocal}–{toLocal}{follow} · scroll for history · click a marker";
+            SyncHistoryScrollBar();
+        }
+        catch (Exception ex)
+        {
+            HistoryAxisText.Text = $"History map error: {ex.Message}";
+        }
+    }
+
     private void UpdateDetectionsUi(DetectionResult result)
     {
         InterfererCountText.Text = $"Interferers: {result.ActiveInterfererCount}";
 
-        // Active first (by SNR), then recent (by last-seen / frequency).
+        var cat = _latestCat ?? _frequency.Latest;
+        int? keepTrackId = _selectedTrackId
+            ?? (DetectionsList.SelectedItem as DetectionListItem)?.TrackId;
+
         var items = result.Tracks
             .OrderByDescending(t => t.IsActive)
             .ThenByDescending(t => t.SnrDb)
             .Take(40)
-            .Select(t => new DetectionListItem(t))
+            .Select(t => new DetectionListItem(
+                t,
+                cat.FrequencyHz,
+                cat.Mode,
+                _trackClipPaths.TryGetValue(t.TrackId, out var clip) ? clip : null))
             .ToList();
         DetectionsList.ItemsSource = items;
+
+        if (keepTrackId is int tid)
+        {
+            var match = items.FirstOrDefault(i => i.TrackId == tid);
+            if (match is not null)
+            {
+                DetectionsList.SelectedItem = match;
+            }
+        }
     }
 
     private void ClearDetectionsUi()
     {
         InterfererCountText.Text = "Interferers: 0";
         DetectionsList.ItemsSource = null;
+        _selectedTrackId = null;
+        _selectedClipPath = null;
+        if (SelectionDetailText is not null)
+        {
+            SelectionDetailText.Text =
+                "Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip.";
+        }
+
+        if (OpenClipButton is not null)
+        {
+            OpenClipButton.IsEnabled = false;
+        }
     }
 
     private void UpdateSnrThresholdLabel()
@@ -1078,4 +1411,21 @@ public partial class MainWindow : Window
 
         return 20f * (float)Math.Log10(linear);
     }
+}
+
+/// <summary>Combo item for the history chart time-span selector.</summary>
+internal sealed class HistoryWindowChoice
+{
+    public HistoryWindowChoice(int minutes, string label)
+    {
+        Minutes = minutes;
+        Label = label;
+    }
+
+    /// <summary>0 = session start; otherwise minutes of scrollable history.</summary>
+    public int Minutes { get; }
+
+    public string Label { get; }
+
+    public override string ToString() => Label;
 }

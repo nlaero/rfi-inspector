@@ -154,6 +154,48 @@ public sealed class SqliteEventStoreTests : IDisposable
     }
 
     [Fact]
+    public void UpdateDetectionClipPath_RoundTripsPerTrack()
+    {
+        long id = _store.InsertEvent(new NewLogEvent
+        {
+            Utc = DateTimeOffset.Parse("2026-11-30T19:30:00Z"),
+            RadioHz = 14_074_000,
+            Mode = "USB",
+            InterfererCount = 2,
+            Detections =
+            [
+                new NewLogDetection
+                {
+                    AudioHz = 800,
+                    SnrDb = 18,
+                    Classification = "SteadyCarrier",
+                    DurationMs = 1000,
+                    TrackId = 11,
+                },
+                new NewLogDetection
+                {
+                    AudioHz = 1600,
+                    SnrDb = 14,
+                    Classification = "PowerLineBuzz",
+                    DurationMs = 800,
+                    TrackId = 12,
+                },
+            ],
+        });
+
+        string clipA = Path.Combine(Path.GetTempPath(), "track-11.wav");
+        string clipB = Path.Combine(Path.GetTempPath(), "track-12.wav");
+        _store.UpdateDetectionClipPath(id, trackId: 11, clipA);
+        _store.UpdateDetectionClipPath(id, trackId: 12, clipB);
+        _store.UpdateEventClipPath(id, clipA);
+
+        var evt = _store.GetRecentEvents(1)[0];
+        Assert.Equal(clipA, evt.ClipPath);
+        Assert.Equal(clipA, evt.Detections.Single(d => d.TrackId == 11).ClipPath);
+        Assert.Equal(clipB, evt.Detections.Single(d => d.TrackId == 12).ClipPath);
+    }
+
+    [Fact]
     public void Schema_MigratesClipPathOntoLegacyEventsTable()
     {
         // Simulate a Milestone 5 DB (events without clip_path), then reopen with current store.

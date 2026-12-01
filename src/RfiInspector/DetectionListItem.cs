@@ -3,11 +3,11 @@ using RfiInspector.Analysis;
 namespace RfiInspector;
 
 /// <summary>
-/// Row model for the detections ListView.
+/// Row model for the detections ListView (one tracked interferer).
 /// </summary>
 public sealed class DetectionListItem
 {
-    public DetectionListItem(SignalTrack track)
+    public DetectionListItem(SignalTrack track, long radioHz = 0, string mode = "UNK", string? clipPath = null)
     {
         Track = track ?? throw new ArgumentNullException(nameof(track));
         OffsetHz = track.FrequencyHz;
@@ -15,6 +15,11 @@ public sealed class DetectionListItem
         Duration = track.Duration;
         IsActive = track.IsActive;
         Classification = track.Classification;
+        FirstSeenUtc = track.FirstSeenUtc;
+        LastSeenUtc = track.LastSeenUtc;
+        RadioHz = radioHz;
+        Mode = string.IsNullOrWhiteSpace(mode) ? "UNK" : mode;
+        ClipPath = clipPath;
     }
 
     public SignalTrack Track { get; }
@@ -28,6 +33,18 @@ public sealed class DetectionListItem
     public bool IsActive { get; }
 
     public ClassificationResult Classification { get; }
+
+    public DateTimeOffset FirstSeenUtc { get; }
+
+    public DateTimeOffset LastSeenUtc { get; }
+
+    public long RadioHz { get; }
+
+    public string Mode { get; }
+
+    public string? ClipPath { get; }
+
+    public int TrackId => Track.TrackId;
 
     public string OffsetText => $"{OffsetHz:0} Hz";
 
@@ -49,6 +66,22 @@ public sealed class DetectionListItem
     }
 
     public string StatusText => IsActive ? "Active" : "Recent";
+
+    public string FirstSeenText => FirstSeenUtc.ToLocalTime().ToString("HH:mm:ss");
+
+    public string LastSeenText => LastSeenUtc.ToLocalTime().ToString("HH:mm:ss");
+
+    public string RadioText =>
+        RadioHz <= 0
+            ? "— · —"
+            : $"{RadioHz / 1_000_000d:0.000} MHz {Mode}";
+
+    public string SeenRangeText => $"First {FirstSeenText} · Last {LastSeenText}";
+
+    public string ClipStatusText => string.IsNullOrWhiteSpace(ClipPath) ? string.Empty : " · clip";
+
+    public string DetailSummary =>
+        $"{OffsetText} · {ClassificationText} · {SnrText} · {DurationText}{ClipStatusText}";
 
     public static string FormatCategory(SignalCategory category) => category switch
     {

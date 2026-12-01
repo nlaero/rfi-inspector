@@ -37,7 +37,7 @@ public sealed class UserSettingsStoreTests : IDisposable
         var s = store.Load();
         Assert.Equal(12f, s.SnrThresholdDb);
         Assert.Equal("Manual", s.FrequencySource);
-        Assert.False(s.SaveAudioClips);
+        Assert.True(s.SaveAudioClips);
         Assert.Contains("SteadyCarrier", s.ClipCategories);
     }
 

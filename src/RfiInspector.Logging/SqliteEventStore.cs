@@ -94,8 +94,8 @@ public sealed class SqliteEventStore : IEventStore
                 insertDet.Transaction = tx;
                 insertDet.CommandText =
                     """
-                    INSERT INTO detections (event_id, audio_hz, snr_db, classification, duration_ms, track_id)
-                    VALUES ($event_id, $audio_hz, $snr_db, $classification, $duration_ms, $track_id);
+                    INSERT INTO detections (event_id, audio_hz, snr_db, classification, duration_ms, track_id, clip_path)
+                    VALUES ($event_id, $audio_hz, $snr_db, $classification, $duration_ms, $track_id, $clip_path);
                     """;
                 var pEvent = insertDet.Parameters.Add("$event_id", SqliteType.Integer);
                 var pAudio = insertDet.Parameters.Add("$audio_hz", SqliteType.Real);
@@ -103,6 +103,7 @@ public sealed class SqliteEventStore : IEventStore
                 var pClass = insertDet.Parameters.Add("$classification", SqliteType.Text);
                 var pDur = insertDet.Parameters.Add("$duration_ms", SqliteType.Integer);
                 var pTrack = insertDet.Parameters.Add("$track_id", SqliteType.Integer);
+                var pClip = insertDet.Parameters.Add("$clip_path", SqliteType.Text);
 
                 foreach (var d in evt.Detections)
                 {
@@ -112,6 +113,7 @@ public sealed class SqliteEventStore : IEventStore
                     pClass.Value = string.IsNullOrWhiteSpace(d.Classification) ? "Unknown" : d.Classification.Trim();
                     pDur.Value = Math.Max(0, d.DurationMs);
                     pTrack.Value = d.TrackId;
+                    pClip.Value = (object?)d.ClipPath ?? DBNull.Value;
                     insertDet.ExecuteNonQuery();
                 }
             }
@@ -135,6 +137,30 @@ public sealed class SqliteEventStore : IEventStore
             cmd.CommandText = "UPDATE events SET clip_path = $clip_path WHERE id = $id;";
             cmd.Parameters.AddWithValue("$clip_path", clipPath);
             cmd.Parameters.AddWithValue("$id", eventId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void UpdateDetectionClipPath(long eventId, int trackId, string clipPath)
+    {
+        if (string.IsNullOrWhiteSpace(clipPath))
+        {
+            throw new ArgumentException("Clip path is required.", nameof(clipPath));
+        }
+
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText =
+                """
+                UPDATE detections
+                SET clip_path = $clip_path
+                WHERE event_id = $event_id AND track_id = $track_id;
+                """;
+            cmd.Parameters.AddWithValue("$clip_path", clipPath);
+            cmd.Parameters.AddWithValue("$event_id", eventId);
+            cmd.Parameters.AddWithValue("$track_id", trackId);
             cmd.ExecuteNonQuery();
         }
     }
@@ -236,7 +262,7 @@ public sealed class SqliteEventStore : IEventStore
         {
             cmd.CommandText =
                 """
-                SELECT id, event_id, audio_hz, snr_db, classification, duration_ms, track_id
+                SELECT id, event_id, audio_hz, snr_db, classification, duration_ms, track_id, clip_path
                 FROM detections
                 WHERE event_id >= $min AND event_id <= $max
                 ORDER BY event_id ASC, id ASC;
@@ -255,6 +281,7 @@ public sealed class SqliteEventStore : IEventStore
                     Classification = reader.GetString(4),
                     DurationMs = reader.GetInt32(5),
                     TrackId = reader.GetInt32(6),
+                    ClipPath = reader.FieldCount > 7 && !reader.IsDBNull(7) ? reader.GetString(7) : null,
                 };
                 if (byId.TryGetValue(det.EventId, out var list))
                 {
@@ -314,6 +341,7 @@ public sealed class SqliteEventStore : IEventStore
                     classification TEXT NOT NULL,
                     duration_ms INTEGER NOT NULL,
                     track_id INTEGER NOT NULL,
+                    clip_path TEXT,
                     FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
                 );
 
@@ -332,8 +360,9 @@ public sealed class SqliteEventStore : IEventStore
             cmd.ExecuteNonQuery();
         }
 
-        // Migrate Milestone 5 DBs that lack clip_path.
+        // Migrate older DBs that lack clip_path columns.
         EnsureColumn("events", "clip_path", "TEXT");
+        EnsureColumn("detections", "clip_path", "TEXT");
     }
 
     private void EnsureColumn(string table, string column, string typeSql)

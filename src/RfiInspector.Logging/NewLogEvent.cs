@@ -35,4 +35,7 @@ public sealed class NewLogDetection
     public int DurationMs { get; init; }
 
     public int TrackId { get; init; }
+
+    /// <summary>Optional path to a band-limited WAV isolated for this interferer.</summary>
+    public string? ClipPath { get; init; }
 }

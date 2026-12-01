@@ -1,23 +1,31 @@
 namespace RfiInspector.Logging;
 
 /// <summary>
-/// Isolates a short mono clip around one interferer's audio offset using a complex
-/// mix-down / one-pole low-pass / mix-up bandpass (no Analysis FFT dependency).
+/// Isolates a short mono clip around one interferer's audio offset so the WAV is
+/// that noise, not the full passband mix. Uses complex mix-down, a steep cascaded
+/// low-pass at baseband, optional reverse pass, then mix-up (no Analysis FFT dependency).
 /// </summary>
 public static class BandLimitedClipIsolator
 {
-    /// <summary>Default passband width around the interferer center (± half of this).</summary>
-    public const double DefaultBandwidthHz = 250.0;
+    /// <summary>
+    /// Default total passband width around the interferer center (± half of this).
+    /// Kept tight so neighboring tones / voice / FT8 in the same SSB audio are rejected.
+    /// </summary>
+    public const double DefaultBandwidthHz = 80.0;
+
+    /// <summary>Cascaded one-pole stages (higher = steeper skirts).</summary>
+    public const int DefaultFilterOrder = 4;
 
     /// <summary>
-    /// Returns a new buffer band-limited around <paramref name="centerHz"/>.
+    /// Returns a new buffer tightly band-limited around <paramref name="centerHz"/>.
     /// When center or bandwidth is invalid, returns a copy of the input (pass-through).
     /// </summary>
     public static float[] Isolate(
         ReadOnlySpan<float> samples,
         int sampleRate,
         double centerHz,
-        double bandwidthHz = DefaultBandwidthHz)
+        double bandwidthHz = DefaultBandwidthHz,
+        int filterOrder = DefaultFilterOrder)
     {
         if (samples.IsEmpty)
         {
@@ -29,55 +37,102 @@ public static class BandLimitedClipIsolator
             throw new ArgumentOutOfRangeException(nameof(sampleRate));
         }
 
+        if (filterOrder < 1)
+        {
+            filterOrder = 1;
+        }
+        else if (filterOrder > 8)
+        {
+            filterOrder = 8;
+        }
+
         if (centerHz <= 0 || centerHz >= sampleRate * 0.5 || bandwidthHz <= 0)
         {
             return samples.ToArray();
         }
 
-        // One-pole LPF cutoff ≈ bandwidth/2 at baseband.
+        // Baseband LPF cutoff ≈ half the requested width, clamped away from DC/Nyquist edges.
         double halfBw = Math.Min(bandwidthHz * 0.5, centerHz);
         halfBw = Math.Min(halfBw, (sampleRate * 0.5) - centerHz);
-        if (halfBw < 5.0)
+        if (halfBw < 4.0)
         {
-            halfBw = 5.0;
+            halfBw = 4.0;
         }
 
-        double rc = 1.0 / (2.0 * Math.PI * halfBw);
+        // Compensate cascade so the multi-pole -3 dB stays near halfBw (identical poles).
+        double cutoffHz = halfBw / Math.Sqrt(Math.Pow(2.0, 1.0 / filterOrder) - 1.0);
+        double rc = 1.0 / (2.0 * Math.PI * cutoffHz);
         double dt = 1.0 / sampleRate;
         double alpha = dt / (rc + dt);
-        if (alpha > 1.0)
-        {
-            alpha = 1.0;
-        }
-        else if (alpha < 0.0)
-        {
-            alpha = 0.0;
-        }
+        alpha = Math.Clamp(alpha, 0.0, 1.0);
 
         double omega = 2.0 * Math.PI * centerHz / sampleRate;
-        double re = 0;
-        double im = 0;
-        var output = new float[samples.Length];
+        var basebandRe = new double[samples.Length];
+        var basebandIm = new double[samples.Length];
 
+        // Mix down to complex baseband.
         for (int n = 0; n < samples.Length; n++)
         {
             double phase = omega * n;
             double c = Math.Cos(phase);
             double s = Math.Sin(phase);
             double x = samples[n];
-
-            // Mix down to complex baseband.
-            double mixedRe = x * c;
-            double mixedIm = -x * s;
-
-            re += alpha * (mixedRe - re);
-            im += alpha * (mixedIm - im);
-
-            // Mix back up to the original offset so the clip still sounds at that tone.
-            output[n] = (float)(re * c - im * s);
+            basebandRe[n] = x * c;
+            basebandIm[n] = -x * s;
         }
 
-        // Soft normalize so quiet carriers remain audible without clipping loud ones hard.
+        // Forward cascade, then reverse cascade (zero-phase / steeper effective skirts).
+        ApplyCascadeInPlace(basebandRe, basebandIm, alpha, filterOrder, reverse: false);
+        ApplyCascadeInPlace(basebandRe, basebandIm, alpha, filterOrder, reverse: true);
+
+        var output = new float[samples.Length];
+        for (int n = 0; n < samples.Length; n++)
+        {
+            double phase = omega * n;
+            double c = Math.Cos(phase);
+            double s = Math.Sin(phase);
+            // Mix back up so the clip still sounds at the interferer's offset.
+            output[n] = (float)(basebandRe[n] * c - basebandIm[n] * s);
+        }
+
+        SoftNormalize(output);
+        return output;
+    }
+
+    private static void ApplyCascadeInPlace(
+        double[] re,
+        double[] im,
+        double alpha,
+        int order,
+        bool reverse)
+    {
+        int n = re.Length;
+        int start = reverse ? n - 1 : 0;
+        int end = reverse ? -1 : n;
+        int step = reverse ? -1 : 1;
+
+        var reState = new double[order];
+        var imState = new double[order];
+
+        for (int i = start; i != end; i += step)
+        {
+            double xr = re[i];
+            double xi = im[i];
+            for (int s = 0; s < order; s++)
+            {
+                reState[s] += alpha * (xr - reState[s]);
+                imState[s] += alpha * (xi - imState[s]);
+                xr = reState[s];
+                xi = imState[s];
+            }
+
+            re[i] = xr;
+            im[i] = xi;
+        }
+    }
+
+    private static void SoftNormalize(float[] output)
+    {
         float peak = 0f;
         for (int i = 0; i < output.Length; i++)
         {
@@ -96,7 +151,5 @@ public static class BandLimitedClipIsolator
                 output[i] *= gain;
             }
         }
-
-        return output;
     }
 }

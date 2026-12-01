@@ -34,8 +34,8 @@ Uninstall from Windows **Settings → Apps** (or Add/Remove Programs), or run th
 ### Releasing (maintainers)
 
 ```text
-git tag v0.7.0
-git push origin v0.7.0
+git tag v0.7.1
+git push origin v0.7.1
 ```
 
 The **Release** workflow on `windows-latest` builds, tests, publishes self-contained win-x64, packs with `vpk`, and uploads assets to that tag’s GitHub Release.
@@ -61,7 +61,7 @@ Publish + pack a local installer (Windows):
 ```powershell
 ./scripts/pack.ps1
 # or with an explicit version:
-./scripts/pack.ps1 -Version 0.7.0
+./scripts/pack.ps1 -Version 0.7.1
 ```
 
 Output lands in `artifacts/publish` (app) and `artifacts/releases` (Setup.exe + Velopack packages).

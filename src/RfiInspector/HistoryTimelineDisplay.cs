@@ -6,11 +6,28 @@ using RfiInspector.Logging;
 namespace RfiInspector;
 
 /// <summary>
-/// Rolling interference chart: audio offset (Hz) vs time, with scrollback over stored history.
-/// Continuously plotted markers; clickable for detail/clip.
+/// Rolling interference chart: audio offset (Hz) vs time.
+/// One continuous colored polyline per interferer track, with a legend key.
 /// </summary>
 public sealed class HistoryTimelineDisplay
 {
+    /// <summary>Distinct palette; color for a track is stable for that track id.</summary>
+    private static readonly (byte r, byte g, byte b)[] TrackPalette =
+    {
+        (0xE0, 0xC3, 0x5A), // gold
+        (0x6F, 0xBF, 0x73), // green
+        (0xE8, 0x8A, 0x4A), // orange
+        (0x7A, 0xC4, 0xC0), // teal
+        (0xD9, 0x6B, 0x5C), // coral
+        (0x8A, 0xB4, 0xE0), // steel blue
+        (0xC9, 0x9A, 0x6B), // tan
+        (0xB8, 0xD4, 0x6A), // lime
+        (0xE0, 0x7A, 0x9A), // rose
+        (0x9A, 0xAB, 0xA1), // sage
+        (0xD4, 0xB8, 0x8A), // sand
+        (0x6A, 0xC8, 0xA0), // mint
+    };
+
     private WriteableBitmap? _bitmap;
     private int _width;
     private int _height;
@@ -23,6 +40,8 @@ public sealed class HistoryTimelineDisplay
     private TimeSpan _visibleSpan = TimeSpan.FromMinutes(15);
     private double _scrollNorm = 1.0; // 1 = live edge
     private IReadOnlyList<TimelineMarker> _markers = Array.Empty<TimelineMarker>();
+    private IReadOnlyList<TimelineLegendItem> _legend = Array.Empty<TimelineLegendItem>();
+    private IReadOnlyList<TimelineSegment> _segments = Array.Empty<TimelineSegment>();
 
     public ImageSource? Source => _bitmap;
 
@@ -44,6 +63,9 @@ public sealed class HistoryTimelineDisplay
     public bool IsFollowingLive => _scrollNorm >= 0.999;
 
     public IReadOnlyList<TimelineMarker> Markers => _markers;
+
+    /// <summary>Color → interferer key for the visible window (stable per track id).</summary>
+    public IReadOnlyList<TimelineLegendItem> Legend => _legend;
 
     public void SetViewRange(double minHz, double maxHz)
     {
@@ -109,6 +131,8 @@ public sealed class HistoryTimelineDisplay
     public void Clear()
     {
         _markers = Array.Empty<TimelineMarker>();
+        _legend = Array.Empty<TimelineLegendItem>();
+        _segments = Array.Empty<TimelineSegment>();
         if (_bitmap is null)
         {
             return;
@@ -122,7 +146,7 @@ public sealed class HistoryTimelineDisplay
     }
 
     /// <summary>
-    /// Rebuilds the visible window from logged events (one marker per detection).
+    /// Rebuilds the visible window: one continuous colored line per track id.
     /// </summary>
     public void Render(IReadOnlyList<LogEvent> events)
     {
@@ -141,56 +165,147 @@ public sealed class HistoryTimelineDisplay
 
         double spanSec = Math.Max(1.0, (_viewToUtc - _viewFromUtc).TotalSeconds);
         double hzSpan = Math.Max(1.0, _viewMaxHz - _viewMinHz);
-        var markers = new List<TimelineMarker>();
 
+        // Collect samples in/near the view, grouped by track.
+        var byTrack = new Dictionary<int, List<TimelineSample>>();
         foreach (var evt in events)
         {
-            if (evt.Utc < _viewFromUtc || evt.Utc > _viewToUtc)
-            {
-                continue;
-            }
-
             if (evt.Detections is null || evt.Detections.Count == 0)
             {
                 continue;
             }
 
-            double xNorm = (evt.Utc - _viewFromUtc).TotalSeconds / spanSec;
-            int cx = (int)Math.Round(xNorm * (_width - 1));
-            cx = Math.Clamp(cx, 0, _width - 1);
+            // Keep a small margin so lines entering/leaving the window stay continuous.
+            if (evt.Utc < _viewFromUtc.AddSeconds(-spanSec * 0.05)
+                || evt.Utc > _viewToUtc.AddSeconds(spanSec * 0.05))
+            {
+                continue;
+            }
 
             foreach (var det in evt.Detections)
             {
-                if (det.AudioHz < _viewMinHz || det.AudioHz > _viewMaxHz)
+                if (!byTrack.TryGetValue(det.TrackId, out var list))
+                {
+                    list = new List<TimelineSample>();
+                    byTrack[det.TrackId] = list;
+                }
+
+                list.Add(new TimelineSample(evt, det));
+            }
+        }
+
+        var markers = new List<TimelineMarker>();
+        var segments = new List<TimelineSegment>();
+        var legend = new List<TimelineLegendItem>();
+
+        foreach (var (trackId, samples) in byTrack.OrderBy(kv => kv.Key))
+        {
+            samples.Sort((a, b) => a.Event.Utc.CompareTo(b.Event.Utc));
+            var color = ColorForTrack(trackId);
+            var points = new List<(int x, int y, TimelineSample sample)>(samples.Count);
+
+            foreach (var sample in samples)
+            {
+                double xNorm = (sample.Event.Utc - _viewFromUtc).TotalSeconds / spanSec;
+                int cx = (int)Math.Round(xNorm * (_width - 1));
+
+                double hz = sample.Detection.AudioHz;
+                double yNorm = 1.0 - ((hz - _viewMinHz) / hzSpan);
+                int cy = (int)Math.Round(yNorm * (_height - 1));
+
+                points.Add((cx, cy, sample));
+            }
+
+            // Draw polyline (Bresenham, thickness 2) between consecutive samples.
+            for (int i = 1; i < points.Count; i++)
+            {
+                var (x0, y0, _) = points[i - 1];
+                var (x1, y1, _) = points[i];
+                // Skip absurd jumps (likely different incarnations sharing an id across sessions).
+                if (Math.Abs(x1 - x0) > _width * 2 || Math.Abs(y1 - y0) > _height * 2)
                 {
                     continue;
                 }
 
-                double yNorm = 1.0 - ((det.AudioHz - _viewMinHz) / hzSpan);
-                int cy = (int)Math.Round(yNorm * (_height - 1));
-                cy = Math.Clamp(cy, 0, _height - 1);
-
-                byte intensity = SnrToIntensity(det.SnrDb);
-                int radius = det.SnrDb >= 20 ? 4 : det.SnrDb >= 12 ? 3 : 2;
-                PlotMarker(pixels, stride, cx, cy, radius, intensity, ClassificationHue(det.Classification));
-
-                markers.Add(new TimelineMarker(evt, det, cx, cy));
+                DrawThickLine(pixels, stride, x0, y0, x1, y1, color, thickness: 2);
+                segments.Add(new TimelineSegment(trackId, x0, y0, x1, y1, points[i].sample));
             }
+
+            // Vertex markers for hit-testing and single-point tracks.
+            foreach (var (cx, cy, sample) in points)
+            {
+                if (cx < -4 || cx > _width + 4 || cy < -4 || cy > _height + 4)
+                {
+                    continue;
+                }
+
+                int plotX = Math.Clamp(cx, 0, _width - 1);
+                int plotY = Math.Clamp(cy, 0, _height - 1);
+                if (sample.Detection.AudioHz < _viewMinHz || sample.Detection.AudioHz > _viewMaxHz)
+                {
+                    continue;
+                }
+
+                if (sample.Event.Utc < _viewFromUtc || sample.Event.Utc > _viewToUtc)
+                {
+                    continue;
+                }
+
+                byte intensity = SnrToIntensity(sample.Detection.SnrDb);
+                int radius = points.Count == 1
+                    ? (sample.Detection.SnrDb >= 20 ? 4 : 3)
+                    : 2;
+                PlotMarker(pixels, stride, plotX, plotY, radius, intensity, color);
+                markers.Add(new TimelineMarker(sample.Event, sample.Detection, plotX, plotY, color));
+            }
+
+            var latest = samples[^1];
+            legend.Add(new TimelineLegendItem(
+                trackId,
+                FormatLegendLabel(latest.Detection),
+                color));
         }
 
+        // Legend ordered by latest offset (Hz) so nearby interferers sit near each other.
+        legend.Sort((a, b) =>
+        {
+            var sa = byTrack[a.TrackId][^1].Detection.AudioHz;
+            var sb = byTrack[b.TrackId][^1].Detection.AudioHz;
+            return sa.CompareTo(sb);
+        });
+
         _markers = markers;
+        _segments = segments;
+        _legend = legend;
         _bitmap.WritePixels(new Int32Rect(0, 0, _width, _height), pixels, stride, 0);
     }
 
+    /// <summary>
+    /// Hit-test a click against line segments (preferred) or vertex markers.
+    /// </summary>
     public TimelineMarker? HitTest(double x, double y, double maxDistancePx = 12)
     {
-        if (_markers.Count == 0)
+        TimelineMarker? bestMarker = null;
+        double bestDist = maxDistancePx;
+
+        foreach (var seg in _segments)
         {
-            return null;
+            double d = DistanceToSegment(x, y, seg.X0, seg.Y0, seg.X1, seg.Y1);
+            if (d <= bestDist)
+            {
+                bestDist = d;
+                // Prefer the sample closer in X to the click.
+                double midX = (seg.X0 + seg.X1) / 2.0;
+                var color = ColorForTrack(seg.TrackId);
+                bestMarker = new TimelineMarker(
+                    seg.Sample.Event,
+                    seg.Sample.Detection,
+                    (int)Math.Round(midX),
+                    (int)Math.Round((seg.Y0 + seg.Y1) / 2.0),
+                    color);
+            }
         }
 
-        TimelineMarker? best = null;
-        double bestDist = maxDistancePx;
         foreach (var m in _markers)
         {
             double dx = m.PixelX - x;
@@ -199,12 +314,63 @@ public sealed class HistoryTimelineDisplay
             if (d <= bestDist)
             {
                 bestDist = d;
+                bestMarker = m;
+            }
+        }
+
+        return bestMarker;
+    }
+
+    /// <summary>Latest marker for a track id in the current render, if any.</summary>
+    public TimelineMarker? FindLatestMarker(int trackId)
+    {
+        TimelineMarker? best = null;
+        foreach (var m in _markers)
+        {
+            if (m.Detection.TrackId != trackId)
+            {
+                continue;
+            }
+
+            if (best is null || m.Event.Utc >= best.Event.Utc)
+            {
                 best = m;
             }
         }
 
         return best;
     }
+
+    public static (byte r, byte g, byte b) ColorForTrack(int trackId)
+    {
+        int idx = trackId <= 0
+            ? 0
+            : (trackId - 1) % TrackPalette.Length;
+        return TrackPalette[idx];
+    }
+
+    public static Color ToWpfColor((byte r, byte g, byte b) rgb) =>
+        Color.FromRgb(rgb.r, rgb.g, rgb.b);
+
+    public static string FormatLegendLabel(LogDetection detection)
+    {
+        ArgumentNullException.ThrowIfNull(detection);
+        string cls = FormatClassification(detection.Classification);
+        return $"{detection.AudioHz:0} Hz · {cls} · id {detection.TrackId}";
+    }
+
+    public static string FormatClassification(string classification) =>
+        classification switch
+        {
+            "SteadyCarrier" => "Steady Carrier",
+            "PowerLineBuzz" => "Power-line / Buzz",
+            "BroadbandNoise" => "Broadband Noise",
+            "ImpulseSpike" => "Impulse / Spike",
+            "Ft8Ft4" => "FT8/FT4",
+            "Cw" => "CW",
+            "SsbVoice" => "SSB Voice",
+            _ => string.IsNullOrWhiteSpace(classification) ? "Unknown" : classification,
+        };
 
     private void ApplyScrollToView()
     {
@@ -276,6 +442,57 @@ public sealed class HistoryTimelineDisplay
         }
     }
 
+    private void DrawThickLine(
+        byte[] pixels,
+        int stride,
+        int x0,
+        int y0,
+        int x1,
+        int y1,
+        (byte r, byte g, byte b) color,
+        int thickness)
+    {
+        // Clip trivial fully-offscreen segments.
+        if ((x0 < -thickness && x1 < -thickness)
+            || (x0 >= _width + thickness && x1 >= _width + thickness)
+            || (y0 < -thickness && y1 < -thickness)
+            || (y0 >= _height + thickness && y1 >= _height + thickness))
+        {
+            return;
+        }
+
+        int dx = Math.Abs(x1 - x0);
+        int dy = Math.Abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+        int err = dx - dy;
+        int x = x0;
+        int y = y0;
+        int radius = Math.Max(1, thickness);
+
+        while (true)
+        {
+            PlotMarker(pixels, stride, x, y, radius, 255, color);
+            if (x == x1 && y == y1)
+            {
+                break;
+            }
+
+            int e2 = 2 * err;
+            if (e2 > -dy)
+            {
+                err -= dy;
+                x += sx;
+            }
+
+            if (e2 < dx)
+            {
+                err += dx;
+                y += sy;
+            }
+        }
+    }
+
     private void PlotMarker(
         byte[] pixels,
         int stride,
@@ -320,29 +537,52 @@ public sealed class HistoryTimelineDisplay
         return (byte)(120 + (int)Math.Round(t * 135));
     }
 
-    private static (byte r, byte g, byte b) ClassificationHue(string classification) =>
-        classification switch
+    private static double DistanceToSegment(double px, double py, double x0, double y0, double x1, double y1)
+    {
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        if (dx == 0 && dy == 0)
         {
-            "SteadyCarrier" => (0xE0, 0xC3, 0x5A),
-            "PowerLineBuzz" => (0xD9, 0x6B, 0x5C),
-            "BroadbandNoise" => (0xC0, 0x7A, 0xD0),
-            "ImpulseSpike" => (0xE8, 0x8A, 0x4A),
-            "Ft8Ft4" => (0x6F, 0xBF, 0x73),
-            "Cw" => (0x7A, 0xC4, 0xC0),
-            "SsbVoice" => (0x8A, 0xB4, 0xE0),
-            _ => (0x9A, 0xAB, 0xA1),
-        };
+            dx = px - x0;
+            dy = py - y0;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        double t = ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy);
+        t = Math.Clamp(t, 0.0, 1.0);
+        double qx = x0 + t * dx;
+        double qy = y0 + t * dy;
+        double ex = px - qx;
+        double ey = py - qy;
+        return Math.Sqrt(ex * ex + ey * ey);
+    }
+
+    private readonly record struct TimelineSample(LogEvent Event, LogDetection Detection);
+
+    private readonly record struct TimelineSegment(
+        int TrackId,
+        int X0,
+        int Y0,
+        int X1,
+        int Y1,
+        TimelineSample Sample);
 }
 
-/// <summary>One plotted detection on the history timeline.</summary>
+/// <summary>One plotted detection vertex on the history timeline.</summary>
 public sealed class TimelineMarker
 {
-    public TimelineMarker(LogEvent evt, LogDetection detection, int pixelX, int pixelY)
+    public TimelineMarker(
+        LogEvent evt,
+        LogDetection detection,
+        int pixelX,
+        int pixelY,
+        (byte r, byte g, byte b)? color = null)
     {
         Event = evt ?? throw new ArgumentNullException(nameof(evt));
         Detection = detection ?? throw new ArgumentNullException(nameof(detection));
         PixelX = pixelX;
         PixelY = pixelY;
+        Color = color ?? HistoryTimelineDisplay.ColorForTrack(detection.TrackId);
     }
 
     public LogEvent Event { get; }
@@ -352,4 +592,29 @@ public sealed class TimelineMarker
     public int PixelX { get; }
 
     public int PixelY { get; }
+
+    public (byte r, byte g, byte b) Color { get; }
+
+    public int TrackId => Detection.TrackId;
+}
+
+/// <summary>Legend row: color swatch → interferer label.</summary>
+public sealed class TimelineLegendItem
+{
+    public TimelineLegendItem(int trackId, string label, (byte r, byte g, byte b) color)
+    {
+        TrackId = trackId;
+        Label = label ?? throw new ArgumentNullException(nameof(label));
+        Color = color;
+        SwatchBrush = new SolidColorBrush(HistoryTimelineDisplay.ToWpfColor(color));
+        SwatchBrush.Freeze();
+    }
+
+    public int TrackId { get; }
+
+    public string Label { get; }
+
+    public (byte r, byte g, byte b) Color { get; }
+
+    public Brush SwatchBrush { get; }
 }

@@ -733,6 +733,7 @@ public partial class MainWindow : Window
             _waterfall.Clear();
             _history.Clear();
             HistoryImage.Source = _history.Source;
+            SyncHistoryLegend();
             ClearDetectionsUi();
             _capture.StartMonitoring(device.Id, latencyMilliseconds: 20);
             SetMonitoringUi($"Monitoring: {device.FriendlyName}");
@@ -902,11 +903,49 @@ public partial class MainWindow : Window
         var hit = _history.HitTest(pos.X * scaleX, pos.Y * scaleY);
         if (hit is null)
         {
-            HistorySelectionText.Text = "No marker near click.";
+            HistorySelectionText.Text = "No line near click.";
             return;
         }
 
         ShowHistoryMarker(hit);
+        SelectTrackInList(hit.TrackId);
+    }
+
+    private void HistoryLegendItem_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: TimelineLegendItem item })
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var marker = _history.FindLatestMarker(item.TrackId);
+        if (marker is not null)
+        {
+            ShowHistoryMarker(marker);
+        }
+        else
+        {
+            _selectedTrackId = item.TrackId;
+            HistorySelectionText.Text = item.Label;
+            SelectionDetailText.Text = item.Label;
+        }
+
+        SelectTrackInList(item.TrackId);
+    }
+
+    private void SelectTrackInList(int trackId)
+    {
+        if (DetectionsList?.ItemsSource is not IEnumerable<DetectionListItem> items)
+        {
+            return;
+        }
+
+        var match = items.FirstOrDefault(i => i.TrackId == trackId);
+        if (match is not null)
+        {
+            DetectionsList.SelectedItem = match;
+        }
     }
 
     private void DetectionsList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1322,17 +1361,35 @@ public partial class MainWindow : Window
             var events = _eventStore.GetEventsBetween(historyFrom, now.AddSeconds(1));
             _history.Render(events);
             HistoryImage.Source = _history.Source;
+            SyncHistoryLegend();
 
             string fromLocal = _history.ViewFromUtc.ToLocalTime().ToString("HH:mm:ss");
             string toLocal = _history.ViewToUtc.ToLocalTime().ToString("HH:mm:ss");
             string follow = _history.IsFollowingLive ? " · live" : " · scrolled";
+            int tracks = _history.Legend.Count;
             HistoryAxisText.Text =
-                $"Offset Hz vs time · showing {fromLocal}–{toLocal}{follow} · scroll for history · click a marker";
+                $"Offset Hz vs time · showing {fromLocal}–{toLocal}{follow} · {tracks} interferer line{(tracks == 1 ? string.Empty : "s")} · click a line or legend";
             SyncHistoryScrollBar();
         }
         catch (Exception ex)
         {
             HistoryAxisText.Text = $"History map error: {ex.Message}";
+        }
+    }
+
+    private void SyncHistoryLegend()
+    {
+        if (HistoryLegendList is null)
+        {
+            return;
+        }
+
+        var legend = _history.Legend;
+        HistoryLegendList.ItemsSource = legend;
+        if (HistoryLegendEmptyText is not null)
+        {
+            HistoryLegendEmptyText.Visibility =
+                legend.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -1375,7 +1432,7 @@ public partial class MainWindow : Window
         if (SelectionDetailText is not null)
         {
             SelectionDetailText.Text =
-                "Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip.";
+                "Select an interferer, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip.";
         }
 
         if (OpenClipButton is not null)

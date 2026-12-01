@@ -124,6 +124,7 @@ Shared mode keeps latency modest while allowing multiple listeners. Capture requ
 - Rows are written when active detections/interferers are present, debounced (~5 s, sooner on meaningful change) so the UI timer does not spam SQLite
 - **Settings → Save isolated interferer clips** enables short WAV snippets for configured classes (defaults: SteadyCarrier, PowerLineBuzz, BroadbandNoise, ImpulseSpike, Unknown). Clips are throttled (~15 s) and linked via `events.clip_path`
 - **Settings** also holds capture device, frequency source (Hamlib / Ham Radio Deluxe / Manual), and update check; **Monitor** keeps Start/Stop, level meter, SNR threshold, charts, interferers, and event log
+- **Interference over time** chart draws one colored line per interferer track (offset Hz vs time) with a color key; click a line or legend entry to select detail
 - **Event log** panel lists recent rows (shows a clip marker when present); **Export CSV** writes events+detections including `clip_path`
 
 ## Solution layout

@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Resolve version from tag
+        id: version
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$ ]]; then
+            echo "Tag '$TAG' must look like v1.2.3"
+            exit 1
+          fi
+          # Velopack / AssemblyVersion need a numeric x.y.z (drop pre-release suffix for pack).
+          NUMERIC="$(echo "$VERSION" | sed -E 's/[-+].*$//')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$NUMERIC" >> "$GITHUB_OUTPUT"
+          echo "Packaging version $NUMERIC (tag $TAG)"
+
+      - name: Restore
+        run: dotnet restore RfiInspector.sln
+
+      - name: Test
+        run: dotnet test RfiInspector.sln -c Release --verbosity normal
+
+      - name: Publish win-x64 (self-contained)
+        run: >
+          dotnet publish src/RfiInspector/RfiInspector.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:PublishSingleFile=false
+          -o artifacts/publish
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version 1.2.161
+
+      - name: Download previous Velopack release (for deltas)
+        shell: bash
+        continue-on-error: true
+        run: |
+          vpk download github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --token "${{ secrets.GITHUB_TOKEN }}" \
+            --channel win \
+            --outputDir artifacts/releases \
+            || echo "No previous release assets (first release or empty)."
+
+      - name: Pack Velopack installer
+        shell: bash
+        run: |
+          vpk pack \
+            --packId RfiInspector \
+            --packVersion "${{ steps.version.outputs.version }}" \
+            --packDir artifacts/publish \
+            --mainExe RfiInspector.exe \
+            --packTitle "RFI Inspector" \
+            --packAuthors "Nathan Laero" \
+            --channel win \
+            --outputDir artifacts/releases
+
+      - name: Upload to GitHub Releases
+        shell: bash
+        run: |
+          vpk upload github \
+            --repoUrl "https://github.com/${{ github.repository }}" \
+            --token "${{ secrets.GITHUB_TOKEN }}" \
+            --channel win \
+            --publish \
+            --releaseName "RFI Inspector ${{ steps.version.outputs.version }}" \
+            --tag "${{ steps.version.outputs.tag }}" \
+            --outputDir artifacts/releases
+
+      - name: Upload release artifacts (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RfiInspector-velopack-${{ steps.version.outputs.version }}
+          path: artifacts/releases
+          if-no-files-found: error

@@ -10,8 +10,18 @@
     <ApplicationTitle>RFI Inspector</ApplicationTitle>
     <RootNamespace>RfiInspector</RootNamespace>
     <AssemblyName>RfiInspector</AssemblyName>
-    <Version>0.1.0</Version>
+    <StartupObject>RfiInspector.Program</StartupObject>
+    <!-- Version comes from Directory.Build.props (overridable via -p:Version=). -->
   </PropertyGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\RfiInspector.Audio\RfiInspector.Audio.csproj" />

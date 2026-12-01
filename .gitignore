@@ -9,11 +9,13 @@ artifacts/
 .vs/
 *.DotSettings.user
 
-## Publish / packages
+## Publish / packages / Velopack
 *.nupkg
 *.snupkg
 project.lock.json
 project.fragment.lock.json
+Releases/
+publish/
 
 ## Test / coverage
 TestResults/

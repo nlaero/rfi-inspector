@@ -30,6 +30,7 @@ public sealed class CsvEventExporterTests
                         Classification = "SteadyCarrier",
                         DurationMs = 1000,
                         TrackId = 3,
+                        ClipPath = @"C:\clips\event-1-track-3.wav",
                     },
                 ],
             },
@@ -42,7 +43,9 @@ public sealed class CsvEventExporterTests
         Assert.Contains("SteadyCarrier", csv, StringComparison.Ordinal);
         Assert.Contains("800.5", csv, StringComparison.Ordinal);
         Assert.Contains("clip_path", csv, StringComparison.Ordinal);
+        Assert.Contains("detection_clip_path", csv, StringComparison.Ordinal);
         Assert.Contains("event-1.wav", csv, StringComparison.Ordinal);
+        Assert.Contains("event-1-track-3.wav", csv, StringComparison.Ordinal);
     }
 
     [Fact]

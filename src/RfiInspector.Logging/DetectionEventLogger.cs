@@ -1,7 +1,8 @@
 namespace RfiInspector.Logging;
 
 /// <summary>
-/// Debounces detection snapshots into SQLite so active interferers are logged without per-frame spam.
+/// Debounces detection snapshots into SQLite so active interferers are logged continuously
+/// over time for the history chart, without per-frame spam.
 /// </summary>
 public sealed class DetectionEventLogger
 {
@@ -21,6 +22,7 @@ public sealed class DetectionEventLogger
 
     /// <summary>
     /// Optionally persist a snapshot when there are active interferers / detections.
+    /// Writes on interval (rolling history) or sooner when the signature changes.
     /// Returns the new event id, or null when skipped (idle or debounced).
     /// </summary>
     public long? Consider(

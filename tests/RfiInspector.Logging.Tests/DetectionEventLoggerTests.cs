@@ -21,7 +21,7 @@ public sealed class DetectionEventLoggerTests
     }
 
     [Fact]
-    public void Consider_DebouncesUnchangedSnapshots()
+    public void Consider_DebouncesUnchangedSnapshots_UntilInterval()
     {
         var store = new MemoryStore();
         var logger = new DetectionEventLogger(store, TimeSpan.FromSeconds(5));
@@ -42,7 +42,7 @@ public sealed class DetectionEventLoggerTests
         Assert.Null(logger.Consider(t0.AddSeconds(1), 14_250_000, "USB", 1, dets));
         Assert.Equal(1, store.Count);
 
-        // After min interval, same signature may write again.
+        // After min interval, same signature writes again (rolling history).
         Assert.NotNull(logger.Consider(t0.AddSeconds(6), 14_250_000, "USB", 1, dets));
         Assert.Equal(2, store.Count);
     }
@@ -89,6 +89,10 @@ public sealed class DetectionEventLoggerTests
         }
 
         public void UpdateEventClipPath(long eventId, string clipPath)
+        {
+        }
+
+        public void UpdateDetectionClipPath(long eventId, int trackId, string clipPath)
         {
         }
 

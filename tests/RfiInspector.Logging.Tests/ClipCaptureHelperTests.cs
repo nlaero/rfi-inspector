@@ -56,4 +56,35 @@ public sealed class ClipCaptureHelperTests
         Assert.Contains("event-42-", path, StringComparison.Ordinal);
         Assert.EndsWith(".wav", path, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void BuildClipFilePath_WithTrackId_EncodesTrack()
+    {
+        string path = ClipCaptureHelper.BuildClipFilePath(
+            "/tmp/clips",
+            eventId: 7,
+            trackId: 3,
+            DateTimeOffset.Parse("2026-11-30T18:00:00Z"));
+        Assert.Contains("event-7-track-3-", path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchingDetections_ReturnsOnlyAllowListed()
+    {
+        var settings = new UserSettings
+        {
+            SaveAudioClips = true,
+            ClipCategories = ["SteadyCarrier"],
+        };
+
+        var matched = ClipCaptureHelper.MatchingDetections(
+            settings,
+            [
+                new NewLogDetection { Classification = "Ft8Ft4", TrackId = 1 },
+                new NewLogDetection { Classification = "SteadyCarrier", TrackId = 2, AudioHz = 900 },
+            ]);
+
+        Assert.Single(matched);
+        Assert.Equal(2, matched[0].TrackId);
+    }
 }

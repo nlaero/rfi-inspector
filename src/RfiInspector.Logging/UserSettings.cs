@@ -45,8 +45,11 @@ public sealed class UserSettings
 
     // --- Optional audio clips ---
 
-    /// <summary>When true, save a short WAV when a matching interference class is logged.</summary>
-    public bool SaveAudioClips { get; set; }
+    /// <summary>
+    /// When true, save a short band-limited WAV per matching interferer when logged.
+    /// Defaults on for new installs so operators get isolated clips without hunting for the checkbox.
+    /// </summary>
+    public bool SaveAudioClips { get; set; } = true;
 
     /// <summary>Seconds of recent audio to keep/write (clamped 1–10).</summary>
     public double ClipDurationSeconds { get; set; } = 3.0;

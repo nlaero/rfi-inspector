@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RFI Inspector"
-        Height="900"
-        Width="1180"
-        MinHeight="700"
-        MinWidth="960"
+        Height="1000"
+        Width="1280"
+        MinHeight="800"
+        MinWidth="1040"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI"
@@ -24,7 +24,7 @@
                      FontWeight="SemiBold"
                      Foreground="{StaticResource AccentBrush}"/>
           <TextBlock x:Name="SubtitleText"
-                     Text="Milestone 7 — Windows installer + GitHub Releases auto-update"
+                     Text="Rolling interference chart · per-interferer detail · isolated clips"
                      Foreground="{StaticResource MutedBrush}"
                      Margin="0,4,0,0"/>
         </StackPanel>
@@ -310,12 +310,18 @@
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <CheckBox x:Name="SaveClipsCheckBox"
-                      Grid.Column="0"
-                      Content="Save interference audio clips"
-                      VerticalAlignment="Center"
-                      Checked="SaveClipsCheckBox_OnChanged"
-                      Unchecked="SaveClipsCheckBox_OnChanged"/>
+            <StackPanel Grid.Column="0" Orientation="Vertical">
+              <CheckBox x:Name="SaveClipsCheckBox"
+                        Content="Save isolated interferer clips (WAV once per identify / change)"
+                        VerticalAlignment="Center"
+                        Checked="SaveClipsCheckBox_OnChanged"
+                        Unchecked="SaveClipsCheckBox_OnChanged"/>
+              <TextBlock Text="Band-limited per interferer — not continuous re-recording while it stays the same."
+                         Foreground="{StaticResource MutedBrush}"
+                         FontSize="11"
+                         Margin="22,2,0,0"
+                         TextWrapping="Wrap"/>
+            </StackPanel>
             <TextBlock x:Name="SettingsStatusText"
                        Grid.Column="1"
                        Margin="16,0,0,0"
@@ -328,20 +334,111 @@
         </Grid>
       </Border>
 
-      <!-- Spectrum / waterfall + detections + log -->
+      <!-- Primary: rolling interference chart + spectrum/waterfall + side lists -->
       <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="320"/>
+          <ColumnDefinition Width="340"/>
         </Grid.ColumnDefinitions>
 
         <Grid Grid.Column="0" Margin="0,0,12,0">
           <Grid.RowDefinitions>
+            <RowDefinition Height="2.2*"/>
+            <RowDefinition Height="0.85*"/>
             <RowDefinition Height="1.1*"/>
-            <RowDefinition Height="2*"/>
           </Grid.RowDefinitions>
 
+          <!-- PRIMARY: rolling interference chart with scrollback -->
           <Border Grid.Row="0"
+                  Background="{StaticResource PanelBrush}"
+                  BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="10"
+                  Margin="0,0,0,10">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button x:Name="HistoryLiveButton"
+                          Content="Live"
+                          Padding="10,3"
+                          Margin="0,0,8,0"
+                          Click="HistoryLiveButton_OnClick"/>
+                  <TextBlock Text="Window"
+                             VerticalAlignment="Center"
+                             Margin="0,0,8,0"
+                             Foreground="{StaticResource MutedBrush}"/>
+                  <ComboBox x:Name="HistoryWindowCombo"
+                            Width="120"
+                            MinHeight="28"
+                            SelectionChanged="HistoryWindowCombo_OnSelectionChanged"/>
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Text="Interference over time"
+                             FontWeight="SemiBold"
+                             FontSize="15"/>
+                  <TextBlock x:Name="HistoryAxisText"
+                             Text="Offset Hz (vertical) vs time · scroll back for history · click a marker"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="11"
+                             Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <TextBlock DockPanel.Dock="Bottom"
+                           x:Name="HistorySelectionText"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap"
+                           Text="Scroll left for older history · Live pins to the newest edge."/>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0"
+                             Text="Older"
+                             VerticalAlignment="Center"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="11"
+                             Margin="0,0,8,0"/>
+                  <ScrollBar x:Name="HistoryScrollBar"
+                             Grid.Column="1"
+                             Orientation="Horizontal"
+                             Minimum="0"
+                             Maximum="1"
+                             Value="1"
+                             SmallChange="0.02"
+                             LargeChange="0.15"
+                             Height="18"
+                             Scroll="HistoryScrollBar_OnScroll"
+                             ValueChanged="HistoryScrollBar_OnValueChanged"/>
+                  <TextBlock Grid.Column="2"
+                             Text="Live"
+                             VerticalAlignment="Center"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="11"
+                             Margin="8,0,0,0"/>
+                </Grid>
+              </DockPanel>
+              <Border Background="{StaticResource MeterTrackBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="3"
+                      ClipToBounds="True"
+                      SizeChanged="HistoryHost_OnSizeChanged">
+                <Image x:Name="HistoryImage"
+                       Stretch="Fill"
+                       RenderOptions.BitmapScalingMode="NearestNeighbor"
+                       MouseLeftButtonDown="HistoryImage_OnMouseLeftButtonDown"
+                       Cursor="Hand"/>
+              </Border>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Row="1"
                   Background="{StaticResource PanelBrush}"
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
@@ -372,7 +469,7 @@
             </DockPanel>
           </Border>
 
-          <Border Grid.Row="1"
+          <Border Grid.Row="2"
                   Background="{StaticResource PanelBrush}"
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
@@ -387,7 +484,7 @@
                          Foreground="{StaticResource MutedBrush}"
                          FontSize="11"
                          Margin="0,4,0,0"
-                         Text="Newest at top · color = strength (dB) · time scrolls downward"/>
+                         Text="Newest at top · color = strength (dB)"/>
               <Border Background="{StaticResource MeterTrackBrush}"
                       BorderBrush="{StaticResource BorderBrush}"
                       BorderThickness="1"
@@ -404,7 +501,8 @@
 
         <Grid Grid.Column="1">
           <Grid.RowDefinitions>
-            <RowDefinition Height="1.2*"/>
+            <RowDefinition Height="1.4*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
 
@@ -414,27 +512,29 @@
                   BorderThickness="1"
                   CornerRadius="6"
                   Padding="10"
-                  Margin="0,0,0,10">
+                  Margin="0,0,0,8">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Text="Detections"
+                <TextBlock Text="Interferers"
                            FontWeight="SemiBold"/>
-                <TextBlock Text="Offset · class · SNR · duration"
+                <TextBlock Text="Select for detail · offset · class · SNR · duration · seen"
                            Foreground="{StaticResource MutedBrush}"
                            FontSize="11"
-                           Margin="0,2,0,0"/>
+                           Margin="0,2,0,0"
+                           TextWrapping="Wrap"/>
               </StackPanel>
 
               <ListView x:Name="DetectionsList"
                         Background="Transparent"
                         BorderThickness="0"
                         Foreground="{StaticResource TextBrush}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        SelectionChanged="DetectionsList_OnSelectionChanged">
                 <ListView.ItemContainerStyle>
                   <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Padding" Value="0,4"/>
-                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Padding" Value="0,3"/>
+                    <Setter Property="Focusable" Value="True"/>
                   </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
@@ -443,7 +543,7 @@
                             BorderBrush="{StaticResource BorderBrush}"
                             BorderThickness="1"
                             CornerRadius="4"
-                            Padding="8,6">
+                            Padding="8,5">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*"/>
@@ -468,10 +568,14 @@
                                    Text="{Binding ClassificationText}"/>
                         <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                    Margin="0,2,0,0"
-                                   Foreground="{StaticResource MutedBrush}">
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap">
                           <Run Text="{Binding SnrText, Mode=OneWay}"/>
                           <Run Text=" · "/>
                           <Run Text="{Binding DurationText, Mode=OneWay}"/>
+                          <Run Text=" · "/>
+                          <Run Text="{Binding SeenRangeText, Mode=OneWay}"/>
                         </TextBlock>
                       </Grid>
                     </Border>
@@ -482,6 +586,33 @@
           </Border>
 
           <Border Grid.Row="1"
+                  Background="{StaticResource PanelBrush}"
+                  BorderBrush="{StaticResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  Padding="10"
+                  Margin="0,0,0,8">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right"
+                        x:Name="OpenClipButton"
+                        Content="Open clip"
+                        Padding="10,3"
+                        IsEnabled="False"
+                        Click="OpenClipButton_OnClick"/>
+                <TextBlock Text="Selected interferer"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock x:Name="SelectionDetailText"
+                         Foreground="{StaticResource MutedBrush}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Text="Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip."/>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Row="2"
                   Background="{StaticResource PanelBrush}"
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
@@ -509,12 +640,13 @@
                         Background="Transparent"
                         BorderThickness="0"
                         Foreground="{StaticResource TextBrush}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        SelectionChanged="LogList_OnSelectionChanged">
                 <ListView.ItemContainerStyle>
                   <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     <Setter Property="Padding" Value="0,3"/>
-                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Focusable" Value="True"/>
                   </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>

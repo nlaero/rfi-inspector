@@ -1485,8 +1485,8 @@ public partial class MainWindow : Window
             result.ActiveInterfererCount,
             active);
 
-        // Clips: once per durable source_key until classification changes (or long inactive).
-        // SNR/Hz jitter and history-log ticks must not re-write WAVs; honor ClipMinIntervalSeconds.
+        // Clips: once per durable source_key until long inactive (prune) or Clear.
+        // SNR/Hz jitter, classification thrash, and history-log ticks must not re-write WAVs.
         var matching = ClipCaptureHelper.MatchingDetections(_settings, active);
         TimeSpan clipFloor = TimeSpan.FromSeconds(
             _settings.ClipMinIntervalSeconds < 1.0 ? 1.0 : _settings.ClipMinIntervalSeconds);

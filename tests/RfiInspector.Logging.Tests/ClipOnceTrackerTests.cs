@@ -82,7 +82,42 @@ public sealed class ClipOnceTrackerTests
     }
 
     [Fact]
-    public void NeedingClip_OnClassificationChange_NeedsNewClip()
+    public void NeedingClip_SameSourceKey_OscillatingClassification_DoesNotReclip()
+    {
+        var tracker = new ClipOnceTracker();
+        var t0 = DateTimeOffset.Parse("2026-11-30T18:00:00Z");
+        string[] phenotypes = ["Impulse", "PowerLineBuzz", "Broadband", "Impulse", "PowerLineBuzz"];
+        var d1 = new NewLogDetection
+        {
+            TrackId = 1,
+            SourceKey = 800,
+            AudioHz = 800,
+            SnrDb = 15,
+            Classification = phenotypes[0],
+        };
+        Assert.Single(tracker.NeedingClip([d1], t0, TimeSpan.FromSeconds(15)));
+        tracker.MarkClipped(d1, t0);
+
+        // radio-pc v0.8.8 failure mode: phenotype flips every min-interval rewrote WAVs.
+        for (int i = 1; i <= 40; i++)
+        {
+            var tick = new NewLogDetection
+            {
+                TrackId = 1 + (i % 3),
+                SourceKey = 800,
+                AudioHz = 800 + ((i % 5) - 2),
+                SnrDb = 14f + (i % 4),
+                Classification = phenotypes[i % phenotypes.Length],
+            };
+            Assert.Empty(tracker.NeedingClip(
+                [tick],
+                t0.AddSeconds(i * 15),
+                TimeSpan.FromSeconds(15)));
+        }
+    }
+
+    [Fact]
+    public void NeedingClip_ClassificationChange_DoesNotReclip()
     {
         var tracker = new ClipOnceTracker();
         var t0 = DateTimeOffset.Parse("2026-11-30T18:00:00Z");
@@ -104,34 +139,36 @@ public sealed class ClipOnceTrackerTests
             SnrDb = 16,
             Classification = "PowerLineBuzz",
         };
-        Assert.Single(tracker.NeedingClip([d2], t0.AddSeconds(20), TimeSpan.FromSeconds(15)));
+        Assert.Empty(tracker.NeedingClip([d2], t0.AddSeconds(20), TimeSpan.FromSeconds(15)));
+        Assert.Empty(tracker.NeedingClip([d2], t0.AddSeconds(60), TimeSpan.FromSeconds(15)));
     }
 
     [Fact]
-    public void NeedingClip_ClassificationChange_HonorsMinInterval()
+    public void NeedingClip_DistinctSourceKeys_EachNeedsFirstClip()
     {
         var tracker = new ClipOnceTracker();
-        var t0 = DateTimeOffset.Parse("2026-11-30T18:00:00Z");
-        var d1 = new NewLogDetection
+        var a = new NewLogDetection
         {
             TrackId = 1,
             SourceKey = 800,
             AudioHz = 800,
             SnrDb = 15,
-            Classification = "SteadyCarrier",
+            Classification = "Impulse",
         };
-        tracker.MarkClipped(d1, t0);
-
-        var d2 = new NewLogDetection
+        var b = new NewLogDetection
         {
-            TrackId = 1,
-            SourceKey = 800,
-            AudioHz = 800,
-            SnrDb = 15,
+            TrackId = 2,
+            SourceKey = 1200,
+            AudioHz = 1200,
+            SnrDb = 12,
             Classification = "PowerLineBuzz",
         };
-        Assert.Empty(tracker.NeedingClip([d2], t0.AddSeconds(5), TimeSpan.FromSeconds(15)));
-        Assert.Single(tracker.NeedingClip([d2], t0.AddSeconds(15), TimeSpan.FromSeconds(15)));
+
+        Assert.Equal(2, tracker.NeedingClip([a, b]).Count);
+        tracker.MarkClipped(a);
+        Assert.Single(tracker.NeedingClip([a, b]));
+        tracker.MarkClipped(b);
+        Assert.Empty(tracker.NeedingClip([a, b]));
     }
 
     [Fact]
@@ -171,6 +208,24 @@ public sealed class ClipOnceTrackerTests
         tracker.MarkClipped(d);
         tracker.PruneInactive(Array.Empty<int>());
         tracker.PruneInactive(Array.Empty<int>());
+        Assert.Single(tracker.NeedingClip([d]));
+    }
+
+    [Fact]
+    public void Clear_AllowsReclip()
+    {
+        var tracker = new ClipOnceTracker();
+        var d = new NewLogDetection
+        {
+            TrackId = 1,
+            SourceKey = 800,
+            AudioHz = 800,
+            SnrDb = 15,
+            Classification = "Broadband",
+        };
+        tracker.MarkClipped(d);
+        Assert.Empty(tracker.NeedingClip([d]));
+        tracker.Clear();
         Assert.Single(tracker.NeedingClip([d]));
     }
 }

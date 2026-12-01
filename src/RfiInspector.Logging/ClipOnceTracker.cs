@@ -1,10 +1,10 @@
 namespace RfiInspector.Logging;
 
 /// <summary>
-/// Ensures WAV clips are written once per durable source — not on every rolling
-/// history log tick, SNR/Hz jitter, or ephemeral <c>track_id</c> churn.
-/// Reclips only when classification changes (rate-limited by min interval),
-/// or after the source has been inactive long enough to prune.
+/// Ensures WAV clips are written once per durable <c>source_key</c> — not on every
+/// rolling history log tick, SNR/Hz jitter, classification (phenotype) thrash, or
+/// ephemeral <c>track_id</c> churn. Reclips only after the source has been inactive
+/// long enough to prune (or after an explicit <see cref="Clear"/>).
 /// </summary>
 public sealed class ClipOnceTracker
 {
@@ -25,10 +25,11 @@ public sealed class ClipOnceTracker
 
     /// <summary>
     /// Among <paramref name="matching"/> detections, returns those that still need a clip
-    /// (never clipped, or classification changed enough to warrant a new one).
-    /// Dedupes by <see cref="NewLogDetection.SourceKey"/> (falls back to track id).
-    /// When <paramref name="utc"/> and <paramref name="minInterval"/> are provided, reclips
-    /// are rate-limited per source (first clip is never delayed).
+    /// (never clipped for this durable key). Dedupes by
+    /// <see cref="NewLogDetection.SourceKey"/> (falls back to track id).
+    /// Classification / SNR / fine-Hz changes alone never re-trigger a WAV.
+    /// <paramref name="utc"/> and <paramref name="minInterval"/> remain for call-site
+    /// compatibility; first sighting and post-prune reappearance are not delayed.
     /// </summary>
     public IReadOnlyList<NewLogDetection> NeedingClip(
         IReadOnlyList<NewLogDetection> matching,
@@ -41,6 +42,10 @@ public sealed class ClipOnceTracker
             return Array.Empty<NewLogDetection>();
         }
 
+        // API compatibility with MainWindow / existing call sites.
+        _ = utc;
+        _ = minInterval;
+
         var need = new List<NewLogDetection>();
         var seenKeys = new HashSet<int>();
         foreach (var d in matching.OrderByDescending(x => x.SnrDb))
@@ -51,20 +56,7 @@ public sealed class ClipOnceTracker
                 continue;
             }
 
-            string sig = BuildSignature(d);
-            if (_states.TryGetValue(key, out ClipState? prev)
-                && string.Equals(prev.Signature, sig, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            // First clip for this source: always allow. Reclips (signature change or
-            // post-prune reappearance) honor the configured minimum interval.
-            if (prev is not null
-                && utc is DateTimeOffset now
-                && minInterval is TimeSpan floor
-                && floor > TimeSpan.Zero
-                && now - prev.LastClipUtc < floor)
+            if (_states.ContainsKey(key))
             {
                 continue;
             }
@@ -78,8 +70,8 @@ public sealed class ClipOnceTracker
     public void MarkClipped(NewLogDetection detection, DateTimeOffset? utc = null)
     {
         ArgumentNullException.ThrowIfNull(detection);
-        int key = IdentityKey(detection);
-        _states[key] = new ClipState(BuildSignature(detection), utc ?? DateTimeOffset.UtcNow);
+        _ = utc;
+        _states[IdentityKey(detection)] = new ClipState();
     }
 
     /// <summary>
@@ -115,25 +107,8 @@ public sealed class ClipOnceTracker
     private static int IdentityKey(NewLogDetection d) =>
         d.SourceKey > 0 ? d.SourceKey : d.TrackId;
 
-    /// <summary>
-    /// Classification only. Durable <c>source_key</c> already encodes offset identity;
-    /// including SNR or fine Hz buckets re-triggers a WAV on every RF flicker.
-    /// </summary>
-    private static string BuildSignature(NewLogDetection d) =>
-        d.Classification ?? string.Empty;
-
     private sealed class ClipState
     {
-        public ClipState(string signature, DateTimeOffset lastClipUtc)
-        {
-            Signature = signature;
-            LastClipUtc = lastClipUtc;
-        }
-
-        public string Signature { get; }
-
-        public DateTimeOffset LastClipUtc { get; }
-
         public int ConsecutiveMisses { get; set; }
     }
 }

@@ -15,7 +15,9 @@ public sealed class SignalTrack
         DateTimeOffset firstSeenUtc,
         DateTimeOffset lastSeenUtc,
         int hitCount,
-        int livedFrames)
+        int livedFrames,
+        ClassificationResult classification = default,
+        float envelopeVariationDb = 0f)
     {
         TrackId = trackId;
         FrequencyHz = frequencyHz;
@@ -27,6 +29,8 @@ public sealed class SignalTrack
         LastSeenUtc = lastSeenUtc;
         HitCount = hitCount;
         LivedFrames = livedFrames;
+        Classification = classification;
+        EnvelopeVariationDb = Math.Max(0f, envelopeVariationDb);
     }
 
     public int TrackId { get; }
@@ -53,4 +57,26 @@ public sealed class SignalTrack
     public int HitCount { get; }
 
     public int LivedFrames { get; }
+
+    /// <summary>Rule-based (or future ML) classification for this track.</summary>
+    public ClassificationResult Classification { get; }
+
+    /// <summary>Peak-to-peak SNR swing observed while tracking (dB).</summary>
+    public float EnvelopeVariationDb { get; }
+
+    /// <summary>Returns a copy of this track with an updated classification.</summary>
+    public SignalTrack WithClassification(ClassificationResult classification) =>
+        new(
+            TrackId,
+            FrequencyHz,
+            SnrDb,
+            Duration,
+            Intermittency,
+            IsActive,
+            FirstSeenUtc,
+            LastSeenUtc,
+            HitCount,
+            LivedFrames,
+            classification,
+            EnvelopeVariationDb);
 }

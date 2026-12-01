@@ -4,11 +4,11 @@ Windows desktop app that monitors ham radio audio (direct or via HRD / Virtual A
 
 **Windows only.** This is a .NET 8 WPF application using WASAPI shared-mode capture (NAudio). It will not run on Linux or macOS.
 
-## Milestone 3 (current)
+## Milestone 4 (current)
 
-Detection and measurement on the STFT stream: rolling noise floor (20th percentile), peak finding above a configurable SNR threshold, cross-frame trackers (duration / intermittency / SNR), and interferer counting via Hz + signature clustering. The UI lists current/recent detections and keeps the Milestone 2 spectrum, waterfall, device picker, and level meter.
+Rule-based signal classification on tracked peaks/detections via `ISignalClassifier` (shipped implementation: `RuleBasedSignalClassifier`). Categories cover FT8/FT4, CW, SSB voice, steady carrier, power-line buzz, broadband noise, impulse/spike, and other/unknown. The detections list shows the class next to offset / SNR / duration. Spectrum, waterfall, noise floor, peak tracking, and interferer count from Milestone 3 remain.
 
-Default passband view is **0–3000 Hz** (typical SSB IF). Later milestones add classification rules, CAT, SQLite logging, and installer/updates.
+Default passband view is **0–3000 Hz** (typical SSB IF). Later milestones add CAT, SQLite logging, and installer/updates.
 
 ## Requirements
 
@@ -61,7 +61,7 @@ Shared mode keeps latency modest while allowing multiple listeners. Capture requ
 RfiInspector.sln
 src/RfiInspector/              # WPF app (spectrum, waterfall, detections UI)
 src/RfiInspector.Audio/        # WASAPI capture + device enumeration (NAudio)
-src/RfiInspector.Analysis/     # STFT, noise floor, peaks, trackers, interferer count
+src/RfiInspector.Analysis/     # STFT, detection, rule-based classification (ISignalClassifier)
 src/RfiInspector.Cat/          # Stub (Hamlib / manual frequency later)
 src/RfiInspector.Logging/      # Stub (SQLite / CSV later)
 tests/RfiInspector.Analysis.Tests/

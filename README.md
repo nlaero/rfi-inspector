@@ -27,7 +27,7 @@ Uninstall from Windows **Settings → Apps** (or Add/Remove Programs), or run th
 ### Updating
 
 - **Automatic check:** on startup the app queries GitHub Releases. If a newer version exists, you are prompted to download and restart.
-- **Manual:** use **Check for updates** in the title bar.
+- **Manual:** use **Check for updates** on the **Settings** tab.
 - Installed builds apply updates with Velopack (download package → replace → restart).
 - If you are running an unpackaged/dev build, the check still reports whether a newer release exists and can open the Releases page; self-update requires the Velopack install.
 
@@ -79,7 +79,7 @@ CI builds/tests/publishes/packs on `windows-latest` (see `.github/workflows/buil
 ### Hamlib (`rigctld`)
 
 1. Start `rigctld` for your radio, e.g. `rigctld -m <model> -r COMx -t 4532`.
-2. In RFI Inspector, choose **Hamlib**, set host/port (defaults `127.0.0.1` / `4532`).
+2. In RFI Inspector **Settings**, choose **Hamlib**, set host/port (defaults `127.0.0.1` / `4532`).
 3. Status should show **Connected** with dial frequency and mode. Logged events stamp the last-known Hz + mode.
 
 ### Ham Radio Deluxe (recommended for Nathan’s station)
@@ -87,14 +87,14 @@ CI builds/tests/publishes/packs on `windows-latest` (see `.github/workflows/buil
 RFI Inspector talks to **Ham Radio Deluxe Rig Control** over its stock TCP IP Server (default `127.0.0.1:7809`) — the same path companion modules and apps like WSJT-X use. No virtual COM ports and no Ham Radio Deluxe settings changes are required when Rig Control is already connected to the radio.
 
 1. Leave Ham Radio Deluxe Rig Control running and connected to the radio (as in normal station use).
-2. In RFI Inspector, choose **Ham Radio Deluxe**. Host/port default to `127.0.0.1` / `7809`.
+2. In RFI Inspector **Settings**, choose **Ham Radio Deluxe**. Host/port default to `127.0.0.1` / `7809`.
 3. Status should show **Connected** with dial frequency and mode. The status tooltip shows the TCP endpoint or a clear error (connection refused, timeout, no radio).
 
 Audio is **not** delivered over Ham Radio Deluxe TCP (control/CAT only). Pick the same WASAPI capture device other station apps use (radio USB codec or Virtual Audio Cable) — frequency and audio paths are independent. When Ham Radio Deluxe is selected, RFI Inspector prefers radio-like / VAC devices over the Windows default mic (often Realtek Microphone Array).
 
 ### Manual
 
-Choose **Manual**, enter dial MHz and mode. Always “connected”; useful when CAT or Ham Radio Deluxe is unavailable.
+In **Settings**, choose **Manual**, enter dial MHz and mode. Always “connected”; useful when CAT or Ham Radio Deluxe is unavailable.
 
 ## Using with Ham Radio Deluxe / Virtual Audio Cable (audio)
 
@@ -103,7 +103,7 @@ RFI Inspector does **not** use a special Ham Radio Deluxe audio API. It listens 
 ### Option A — Same capture device as Ham Radio Deluxe
 
 1. In Ham Radio Deluxe, note which Windows recording device is selected for radio audio.
-2. In RFI Inspector, open the **Capture device** combo and pick that same device.
+2. In RFI Inspector, open the **Settings** tab, pick that same device under **Capture device**, then return to **Monitor**.
 3. Click **Start monitoring**. The level meter, spectrum, and waterfall should respond to radio audio.
 
 ### Option B — Virtual Audio Cable
@@ -112,8 +112,8 @@ If you prefer to isolate or fan-out audio:
 
 1. Install a virtual cable (e.g. [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) or similar).
 2. Route radio / Ham Radio Deluxe output into the cable’s **playback/input** side (per that product’s docs).
-3. In RFI Inspector (and optionally Ham Radio Deluxe), select the cable’s **capture/recording** endpoint.
-4. Start monitoring and confirm the meter and spectrum move.
+3. In RFI Inspector **Settings** (and optionally Ham Radio Deluxe), select the cable’s **capture/recording** endpoint.
+4. On **Monitor**, start monitoring and confirm the meter and spectrum move.
 
 Shared mode keeps latency modest while allowing multiple listeners. Capture requests ~20 ms WASAPI latency; the OS may round to the device period. Mono samples are enqueued into a ring buffer from the capture callback (non-blocking); STFT runs on the UI timer so the WASAPI thread is never blocked by FFT work.
 
@@ -122,7 +122,8 @@ Shared mode keeps latency modest while allowing multiple listeners. Capture requ
 - Database default path: `%LocalAppData%\RfiInspector\events.db`
 - Settings: `%LocalAppData%\RfiInspector\settings.json`
 - Rows are written when active detections/interferers are present, debounced (~5 s, sooner on meaningful change) so the UI timer does not spam SQLite
-- **Save interference audio clips** checkbox enables short WAV snippets for configured classes (defaults: SteadyCarrier, PowerLineBuzz, BroadbandNoise, ImpulseSpike, Unknown). Clips are throttled (~15 s) and linked via `events.clip_path`
+- **Settings → Save isolated interferer clips** enables short WAV snippets for configured classes (defaults: SteadyCarrier, PowerLineBuzz, BroadbandNoise, ImpulseSpike, Unknown). Clips are throttled (~15 s) and linked via `events.clip_path`
+- **Settings** also holds capture device, frequency source (Hamlib / Ham Radio Deluxe / Manual), and update check; **Monitor** keeps Start/Stop, level meter, SNR threshold, charts, interferers, and event log
 - **Event log** panel lists recent rows (shows a clip marker when present); **Export CSV** writes events+detections including `clip_path`
 
 ## Solution layout

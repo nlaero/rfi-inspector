@@ -12,7 +12,8 @@
         FontSize="13"
         WindowStartupLocation="CenterScreen">
   <DockPanel Margin="16">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+    <!-- Title + version -->
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
@@ -28,181 +29,77 @@
                      Foreground="{StaticResource MutedBrush}"
                      Margin="0,4,0,0"/>
         </StackPanel>
-        <StackPanel Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal">
-          <TextBlock x:Name="VersionText"
-                     VerticalAlignment="Center"
-                     Margin="0,0,12,0"
-                     Foreground="{StaticResource MutedBrush}"
-                     FontSize="12"
-                     Text="v0.0.0"/>
-          <Button x:Name="CheckUpdatesButton"
-                  Content="Check for updates"
-                  Padding="12,6"
-                  Click="CheckUpdatesButton_OnClick"/>
-        </StackPanel>
+        <TextBlock x:Name="VersionText"
+                   Grid.Column="1"
+                   VerticalAlignment="Center"
+                   Foreground="{StaticResource MutedBrush}"
+                   FontSize="12"
+                   Text="v0.0.0"/>
       </Grid>
     </StackPanel>
 
-    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
       <TextBlock x:Name="StatusText"
                  Text="Ready"
                  Foreground="{StaticResource MutedBrush}"
                  TextWrapping="Wrap"/>
     </StackPanel>
 
-    <Grid>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
-      </Grid.RowDefinitions>
+    <TabControl x:Name="MainTabs"
+                Background="Transparent"
+                BorderThickness="0"
+                Padding="0"
+                Margin="0">
+      <TabControl.Resources>
+        <Style TargetType="TabItem">
+          <Setter Property="Padding" Value="16,8"/>
+          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="TabItem">
+                <Border x:Name="TabBorder"
+                        Background="Transparent"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="0,0,0,2"
+                        Padding="{TemplateBinding Padding}"
+                        Margin="0,0,8,0">
+                  <ContentPresenter ContentSource="Header"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsSelected" Value="True">
+                    <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                  </Trigger>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </TabControl.Resources>
 
-      <!-- Controls + level meter + SNR + CAT -->
-      <Border Grid.Row="0"
-              Background="{StaticResource PanelBrush}"
-              BorderBrush="{StaticResource BorderBrush}"
-              BorderThickness="1"
-              CornerRadius="6"
-              Padding="14"
-              Margin="0,0,0,12">
-        <Grid>
+      <!-- ========== MONITOR (main data view) ========== -->
+      <TabItem Header="Monitor">
+        <Grid Margin="0,12,0,0">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
 
-          <Grid Grid.Row="0" Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0"
-                       Text="Capture device"
-                       VerticalAlignment="Center"
-                       Margin="0,0,12,0"/>
-            <ComboBox x:Name="DeviceCombo"
-                      Grid.Column="1"
-                      DisplayMemberPath="FriendlyName"
-                      MinHeight="28"
-                      IsEditable="False"
-                      SelectionChanged="DeviceCombo_OnSelectionChanged"/>
-            <Button x:Name="RefreshButton"
-                    Grid.Column="2"
-                    Content="Refresh"
-                    Margin="8,0,0,0"
-                    Padding="12,4"
-                    Click="RefreshButton_OnClick"/>
-          </Grid>
-
-          <TextBlock x:Name="HrdAudioHintText"
-                     Grid.Row="1"
-                     Margin="0,0,0,10"
-                     TextWrapping="Wrap"
-                     FontSize="11"
-                     Foreground="{StaticResource MutedBrush}"
-                     Visibility="Collapsed"
-                     Text="Frequency comes from Ham Radio Deluxe TCP (control only). Audio is a separate WASAPI capture — prefer Microphone (USB Audio Device) / USB Audio CODEC or CABLE Output, not Realtek Microphone Array or headset dongles."/>
-
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,12">
-            <Button x:Name="StartButton"
-                    Content="Start monitoring"
-                    Padding="14,6"
-                    Click="StartButton_OnClick"/>
-            <Button x:Name="StopButton"
-                    Content="Stop"
-                    Margin="8,0,0,0"
-                    Padding="14,6"
-                    IsEnabled="False"
-                    Click="StopButton_OnClick"/>
-            <TextBlock x:Name="PassbandText"
-                       Margin="16,0,0,0"
-                       VerticalAlignment="Center"
-                       Foreground="{StaticResource MutedBrush}"
-                       Text="View: 0–3000 Hz"/>
-            <TextBlock x:Name="InterfererCountText"
-                       Margin="16,0,0,0"
-                       VerticalAlignment="Center"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource AccentBrush}"
-                       Text="Interferers: 0"/>
-          </StackPanel>
-
-          <Grid Grid.Row="3" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0"
-                       Text="Level"
-                       VerticalAlignment="Center"
-                       Margin="0,0,12,0"/>
-            <Border Grid.Column="1"
-                    Height="18"
-                    Background="{StaticResource MeterTrackBrush}"
-                    BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="3"
-                    ClipToBounds="True">
-              <Grid>
-                <Rectangle x:Name="RmsBar"
-                           HorizontalAlignment="Left"
-                           Width="0"
-                           Fill="{StaticResource MeterFillBrush}"/>
-                <Rectangle x:Name="PeakMarker"
-                           HorizontalAlignment="Left"
-                           Width="2"
-                           Fill="{StaticResource MeterPeakBrush}"/>
-              </Grid>
-            </Border>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-              <TextBlock x:Name="RmsText" Text="RMS: —" Margin="0,0,12,0"/>
-              <TextBlock x:Name="PeakText" Text="Peak: —"/>
-            </StackPanel>
-          </Grid>
-
-          <Grid Grid.Row="4" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0"
-                       Text="SNR threshold"
-                       VerticalAlignment="Center"
-                       Margin="0,0,12,0"/>
-            <Slider x:Name="SnrThresholdSlider"
-                    Grid.Column="1"
-                    Minimum="3"
-                    Maximum="40"
-                    Value="12"
-                    TickFrequency="1"
-                    IsSnapToTickEnabled="True"
-                    VerticalAlignment="Center"
-                    ValueChanged="SnrThresholdSlider_OnValueChanged"/>
-            <TextBlock x:Name="SnrThresholdText"
-                       Grid.Column="2"
-                       Margin="12,0,0,0"
-                       VerticalAlignment="Center"
-                       Width="64"
-                       Text="12 dB"/>
-          </Grid>
-
-          <!-- Frequency source -->
-          <Border Grid.Row="5"
-                  Background="{StaticResource MeterTrackBrush}"
+          <!-- Compact ops strip: Start/Stop + level + SNR + status -->
+          <Border Grid.Row="0"
+                  Background="{StaticResource PanelBrush}"
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
-                  CornerRadius="4"
-                  Padding="10"
-                  Margin="0,0,0,10">
+                  CornerRadius="6"
+                  Padding="12,10"
+                  Margin="0,0,0,12">
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -213,477 +110,680 @@
               <Grid Grid.Row="0" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="160"/>
                   <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                  <Button x:Name="StartButton"
+                          Content="Start monitoring"
+                          Padding="14,6"
+                          Click="StartButton_OnClick"/>
+                  <Button x:Name="StopButton"
+                          Content="Stop"
+                          Margin="8,0,0,0"
+                          Padding="14,6"
+                          IsEnabled="False"
+                          Click="StopButton_OnClick"/>
+                  <TextBlock x:Name="PassbandText"
+                             Margin="16,0,0,0"
+                             VerticalAlignment="Center"
+                             Foreground="{StaticResource MutedBrush}"
+                             Text="View: 0–3000 Hz"/>
+                  <TextBlock x:Name="InterfererCountText"
+                             Margin="16,0,0,0"
+                             VerticalAlignment="Center"
+                             FontWeight="SemiBold"
+                             Foreground="{StaticResource AccentBrush}"
+                             Text="Interferers: 0"/>
+                </StackPanel>
+                <TextBlock x:Name="CompactStatusText"
+                           Grid.Column="2"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource AccentBrush}"
+                           TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis"
+                           Text="—"/>
+              </Grid>
+
+              <Grid Grid.Row="1" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0"
-                           Text="Frequency source"
+                           Text="Level"
                            VerticalAlignment="Center"
                            Margin="0,0,12,0"/>
-                <ComboBox x:Name="FrequencySourceCombo"
-                          Grid.Column="1"
-                          MinHeight="28"
-                          SelectionChanged="FrequencySourceCombo_OnSelectionChanged"/>
-                <TextBlock x:Name="CatStatusText"
+                <Border Grid.Column="1"
+                        Height="18"
+                        Background="{StaticResource MeterTrackBrush}"
+                        BorderBrush="{StaticResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        ClipToBounds="True">
+                  <Grid>
+                    <Rectangle x:Name="RmsBar"
+                               HorizontalAlignment="Left"
+                               Width="0"
+                               Fill="{StaticResource MeterFillBrush}"/>
+                    <Rectangle x:Name="PeakMarker"
+                               HorizontalAlignment="Left"
+                               Width="2"
+                               Fill="{StaticResource MeterPeakBrush}"/>
+                  </Grid>
+                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+                  <TextBlock x:Name="RmsText" Text="RMS: —" Margin="0,0,12,0"/>
+                  <TextBlock x:Name="PeakText" Text="Peak: —"/>
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="SNR threshold"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"/>
+                <Slider x:Name="SnrThresholdSlider"
+                        Grid.Column="1"
+                        Minimum="3"
+                        Maximum="40"
+                        Value="12"
+                        TickFrequency="1"
+                        IsSnapToTickEnabled="True"
+                        VerticalAlignment="Center"
+                        ValueChanged="SnrThresholdSlider_OnValueChanged"/>
+                <TextBlock x:Name="SnrThresholdText"
                            Grid.Column="2"
                            Margin="12,0,0,0"
                            VerticalAlignment="Center"
-                           Foreground="{StaticResource AccentBrush}"
-                           TextWrapping="Wrap"
-                           Text="CAT: —"/>
+                           Width="64"
+                           Text="12 dB"/>
               </Grid>
-
-              <!-- Hamlib settings -->
-              <StackPanel x:Name="HamlibSettingsPanel"
-                          Grid.Row="1"
-                          Orientation="Horizontal"
-                          Margin="0,0,0,6"
-                          Visibility="Collapsed">
-                <TextBlock Text="Host" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="HamlibHostBox"
-                         Width="140"
-                         Text="127.0.0.1"
-                         Padding="4,2"
-                         LostFocus="HamlibSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Port" VerticalAlignment="Center" Margin="16,0,8,0"/>
-                <TextBox x:Name="HamlibPortBox"
-                         Width="72"
-                         Text="4532"
-                         Padding="4,2"
-                         LostFocus="HamlibSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-              </StackPanel>
-
-              <!-- Ham Radio Deluxe settings -->
-              <StackPanel x:Name="HrdSettingsPanel"
-                          Grid.Row="1"
-                          Orientation="Horizontal"
-                          Margin="0,0,0,6"
-                          Visibility="Collapsed">
-                <TextBlock Text="Host" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="HrdHostBox"
-                         Width="140"
-                         Text="127.0.0.1"
-                         Padding="4,2"
-                         LostFocus="HrdSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Port" VerticalAlignment="Center" Margin="16,0,8,0"/>
-                <TextBox x:Name="HrdPortBox"
-                         Width="72"
-                         Text="7809"
-                         Padding="4,2"
-                         LostFocus="HrdSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="CAT only (default 7809) — audio is the Capture device above"
-                           VerticalAlignment="Center"
-                           Margin="16,0,0,0"
-                           Foreground="{StaticResource MutedBrush}"
-                           FontSize="11"/>
-              </StackPanel>
-
-              <!-- Manual settings -->
-              <StackPanel x:Name="ManualSettingsPanel"
-                          Grid.Row="1"
-                          Orientation="Horizontal"
-                          Margin="0,0,0,6"
-                          Visibility="Visible">
-                <TextBlock Text="MHz" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="ManualMhzBox"
-                         Width="100"
-                         Text="14.250"
-                         Padding="4,2"
-                         LostFocus="ManualSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Mode" VerticalAlignment="Center" Margin="16,0,8,0"/>
-                <ComboBox x:Name="ManualModeCombo"
-                          Width="90"
-                          MinHeight="28"
-                          SelectionChanged="ManualModeCombo_OnSelectionChanged"/>
-              </StackPanel>
             </Grid>
           </Border>
 
-          <!-- Clips + persistence status -->
-          <Grid Grid.Row="6">
+          <!-- Chart / spectrum / waterfall + side lists -->
+          <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="340"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Vertical">
-              <CheckBox x:Name="SaveClipsCheckBox"
-                        Content="Save isolated interferer clips (WAV once per identify / change)"
-                        VerticalAlignment="Center"
-                        Checked="SaveClipsCheckBox_OnChanged"
-                        Unchecked="SaveClipsCheckBox_OnChanged"/>
-              <TextBlock Text="Tight band around each interferer’s offset (±~40 Hz) — that noise only, not the full mix."
-                         Foreground="{StaticResource MutedBrush}"
-                         FontSize="11"
-                         Margin="22,2,0,0"
-                         TextWrapping="Wrap"/>
-            </StackPanel>
-            <TextBlock x:Name="SettingsStatusText"
-                       Grid.Column="1"
-                       Margin="16,0,0,0"
-                       VerticalAlignment="Center"
-                       Foreground="{StaticResource MutedBrush}"
-                       FontSize="11"
-                       TextWrapping="Wrap"
-                       Text="Settings: —"/>
-          </Grid>
-        </Grid>
-      </Border>
 
-      <!-- Primary: rolling interference chart + spectrum/waterfall + side lists -->
-      <Grid Grid.Row="1">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="340"/>
-        </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" Margin="0,0,12,0">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="2.2*"/>
+                <RowDefinition Height="0.85*"/>
+                <RowDefinition Height="1.1*"/>
+              </Grid.RowDefinitions>
 
-        <Grid Grid.Column="0" Margin="0,0,12,0">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="2.2*"/>
-            <RowDefinition Height="0.85*"/>
-            <RowDefinition Height="1.1*"/>
-          </Grid.RowDefinitions>
+              <Border Grid.Row="0"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10"
+                      Margin="0,0,0,10">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button x:Name="HistoryLiveButton"
+                              Content="Live"
+                              Padding="10,3"
+                              Margin="0,0,8,0"
+                              Click="HistoryLiveButton_OnClick"/>
+                      <TextBlock Text="Window"
+                                 VerticalAlignment="Center"
+                                 Margin="0,0,8,0"
+                                 Foreground="{StaticResource MutedBrush}"/>
+                      <ComboBox x:Name="HistoryWindowCombo"
+                                Width="120"
+                                MinHeight="28"
+                                SelectionChanged="HistoryWindowCombo_OnSelectionChanged"/>
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Text="Interference over time"
+                                 FontWeight="SemiBold"
+                                 FontSize="15"/>
+                      <TextBlock x:Name="HistoryAxisText"
+                                 Text="Offset Hz (vertical) vs time · scroll back for history · click a marker"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 FontSize="11"
+                                 Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Bottom"
+                               x:Name="HistorySelectionText"
+                               Foreground="{StaticResource MutedBrush}"
+                               FontSize="11"
+                               Margin="0,4,0,0"
+                               TextWrapping="Wrap"
+                               Text="Scroll left for older history · Live pins to the newest edge."/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0"
+                                 Text="Older"
+                                 VerticalAlignment="Center"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 FontSize="11"
+                                 Margin="0,0,8,0"/>
+                      <ScrollBar x:Name="HistoryScrollBar"
+                                 Grid.Column="1"
+                                 Orientation="Horizontal"
+                                 Minimum="0"
+                                 Maximum="1"
+                                 Value="1"
+                                 SmallChange="0.02"
+                                 LargeChange="0.15"
+                                 Height="18"
+                                 Scroll="HistoryScrollBar_OnScroll"
+                                 ValueChanged="HistoryScrollBar_OnValueChanged"/>
+                      <TextBlock Grid.Column="2"
+                                 Text="Live"
+                                 VerticalAlignment="Center"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 FontSize="11"
+                                 Margin="8,0,0,0"/>
+                    </Grid>
+                  </DockPanel>
+                  <Border Background="{StaticResource MeterTrackBrush}"
+                          BorderBrush="{StaticResource BorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="3"
+                          ClipToBounds="True"
+                          SizeChanged="HistoryHost_OnSizeChanged">
+                    <Image x:Name="HistoryImage"
+                           Stretch="Fill"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           MouseLeftButtonDown="HistoryImage_OnMouseLeftButtonDown"
+                           Cursor="Hand"/>
+                  </Border>
+                </DockPanel>
+              </Border>
 
-          <!-- PRIMARY: rolling interference chart with scrollback -->
-          <Border Grid.Row="0"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10"
-                  Margin="0,0,0,10">
-            <DockPanel>
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                  <Button x:Name="HistoryLiveButton"
-                          Content="Live"
-                          Padding="10,3"
-                          Margin="0,0,8,0"
-                          Click="HistoryLiveButton_OnClick"/>
-                  <TextBlock Text="Window"
-                             VerticalAlignment="Center"
-                             Margin="0,0,8,0"
-                             Foreground="{StaticResource MutedBrush}"/>
-                  <ComboBox x:Name="HistoryWindowCombo"
-                            Width="120"
-                            MinHeight="28"
-                            SelectionChanged="HistoryWindowCombo_OnSelectionChanged"/>
-                </StackPanel>
-                <StackPanel>
-                  <TextBlock Text="Interference over time"
+              <Border Grid.Row="1"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10"
+                      Margin="0,0,0,10">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top"
+                             Text="Spectrum"
                              FontWeight="SemiBold"
-                             FontSize="15"/>
-                  <TextBlock x:Name="HistoryAxisText"
-                             Text="Offset Hz (vertical) vs time · scroll back for history · click a marker"
+                             Margin="0,0,0,6"/>
+                  <TextBlock DockPanel.Dock="Bottom"
+                             x:Name="SpectrumAxisText"
                              Foreground="{StaticResource MutedBrush}"
                              FontSize="11"
-                             Margin="0,2,0,0"/>
-                </StackPanel>
-              </DockPanel>
-              <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <TextBlock DockPanel.Dock="Bottom"
-                           x:Name="HistorySelectionText"
-                           Foreground="{StaticResource MutedBrush}"
-                           FontSize="11"
-                           Margin="0,4,0,0"
-                           TextWrapping="Wrap"
-                           Text="Scroll left for older history · Live pins to the newest edge."/>
-                <Grid>
+                             Margin="0,4,0,0"
+                             Text="0 Hz                                        1500 Hz                                        3000 Hz"/>
+                  <Border Background="{StaticResource MeterTrackBrush}"
+                          BorderBrush="{StaticResource BorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="3"
+                          ClipToBounds="True"
+                          SizeChanged="SpectrumHost_OnSizeChanged">
+                    <Image x:Name="SpectrumImage"
+                           Stretch="Fill"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                  </Border>
+                </DockPanel>
+              </Border>
+
+              <Border Grid.Row="2"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top"
+                             Text="Waterfall"
+                             FontWeight="SemiBold"
+                             Margin="0,0,0,6"/>
+                  <TextBlock DockPanel.Dock="Bottom"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="11"
+                             Margin="0,4,0,0"
+                             Text="Newest at top · color = strength (dB)"/>
+                  <Border Background="{StaticResource MeterTrackBrush}"
+                          BorderBrush="{StaticResource BorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="3"
+                          ClipToBounds="True"
+                          SizeChanged="WaterfallHost_OnSizeChanged">
+                    <Image x:Name="WaterfallImage"
+                           Stretch="Fill"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                  </Border>
+                </DockPanel>
+              </Border>
+            </Grid>
+
+            <Grid Grid.Column="1">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="1.4*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+
+              <Border Grid.Row="0"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10"
+                      Margin="0,0,0,8">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <TextBlock Text="Interferers"
+                               FontWeight="SemiBold"/>
+                    <TextBlock Text="Select for detail · offset · class · SNR · duration · seen"
+                               Foreground="{StaticResource MutedBrush}"
+                               FontSize="11"
+                               Margin="0,2,0,0"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+
+                  <ListView x:Name="DetectionsList"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource TextBrush}"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            SelectionChanged="DetectionsList_OnSelectionChanged">
+                    <ListView.ItemContainerStyle>
+                      <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0,3"/>
+                        <Setter Property="Focusable" Value="True"/>
+                      </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource MeterTrackBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8,5">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                              <RowDefinition Height="Auto"/>
+                              <RowDefinition Height="Auto"/>
+                              <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0"
+                                       Text="{Binding OffsetText}"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1"
+                                       Text="{Binding StatusText}"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       FontSize="11"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                       Margin="0,2,0,0"
+                                       Foreground="{StaticResource AccentBrush}"
+                                       FontSize="12"
+                                       Text="{Binding ClassificationText}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                                       Margin="0,2,0,0"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap">
+                              <Run Text="{Binding SnrText, Mode=OneWay}"/>
+                              <Run Text=" · "/>
+                              <Run Text="{Binding DurationText, Mode=OneWay}"/>
+                              <Run Text=" · "/>
+                              <Run Text="{Binding SeenRangeText, Mode=OneWay}"/>
+                            </TextBlock>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                </DockPanel>
+              </Border>
+
+              <Border Grid.Row="1"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10"
+                      Margin="0,0,0,8">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right"
+                            x:Name="OpenClipButton"
+                            Content="Open clip"
+                            Padding="10,3"
+                            IsEnabled="False"
+                            Click="OpenClipButton_OnClick"/>
+                    <TextBlock Text="Selected interferer"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+                  </DockPanel>
+                  <TextBlock x:Name="SelectionDetailText"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="12"
+                             TextWrapping="Wrap"
+                             Text="Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip."/>
+                </DockPanel>
+              </Border>
+
+              <Border Grid.Row="2"
+                      Background="{StaticResource PanelBrush}"
+                      BorderBrush="{StaticResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10">
+                <DockPanel>
+                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right"
+                            x:Name="ExportButton"
+                            Content="Export CSV"
+                            Padding="10,4"
+                            Click="ExportButton_OnClick"/>
+                    <StackPanel>
+                      <TextBlock Text="Event log"
+                                 FontWeight="SemiBold"/>
+                      <TextBlock x:Name="LogCountText"
+                                 Text="SQLite · 0 events"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 FontSize="11"
+                                 Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+
+                  <ListView x:Name="LogList"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource TextBrush}"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            SelectionChanged="LogList_OnSelectionChanged">
+                    <ListView.ItemContainerStyle>
+                      <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0,3"/>
+                        <Setter Property="Focusable" Value="True"/>
+                      </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource MeterTrackBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8,5">
+                          <StackPanel>
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right"
+                                         Text="{Binding TimeText}"
+                                         Foreground="{StaticResource MutedBrush}"
+                                         FontSize="11"/>
+                              <TextBlock Text="{Binding FrequencyText}"
+                                         FontWeight="SemiBold"
+                                         FontSize="12"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding SummaryText}"
+                                       Foreground="{StaticResource AccentBrush}"
+                                       FontSize="11"
+                                       Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding DetailText}"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0"/>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                </DockPanel>
+              </Border>
+            </Grid>
+          </Grid>
+        </Grid>
+      </TabItem>
+
+      <!-- ========== SETTINGS (one-time setup) ========== -->
+      <TabItem Header="Settings">
+        <ScrollViewer Margin="0,12,0,0"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="One-time station setup — values persist in settings.json."
+                       Foreground="{StaticResource MutedBrush}"
+                       Margin="0,0,0,12"
+                       TextWrapping="Wrap"/>
+
+            <!-- Capture device -->
+            <Border Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14"
+                    Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Capture device"
+                           FontWeight="SemiBold"
+                           FontSize="15"
+                           Margin="0,0,0,10"/>
+                <Grid Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0"
-                             Text="Older"
-                             VerticalAlignment="Center"
-                             Foreground="{StaticResource MutedBrush}"
-                             FontSize="11"
-                             Margin="0,0,8,0"/>
-                  <ScrollBar x:Name="HistoryScrollBar"
-                             Grid.Column="1"
-                             Orientation="Horizontal"
-                             Minimum="0"
-                             Maximum="1"
-                             Value="1"
-                             SmallChange="0.02"
-                             LargeChange="0.15"
-                             Height="18"
-                             Scroll="HistoryScrollBar_OnScroll"
-                             ValueChanged="HistoryScrollBar_OnValueChanged"/>
-                  <TextBlock Grid.Column="2"
-                             Text="Live"
-                             VerticalAlignment="Center"
-                             Foreground="{StaticResource MutedBrush}"
-                             FontSize="11"
-                             Margin="8,0,0,0"/>
+                  <ComboBox x:Name="DeviceCombo"
+                            Grid.Column="0"
+                            DisplayMemberPath="FriendlyName"
+                            MinHeight="28"
+                            IsEditable="False"
+                            SelectionChanged="DeviceCombo_OnSelectionChanged"/>
+                  <Button x:Name="RefreshButton"
+                          Grid.Column="1"
+                          Content="Refresh"
+                          Margin="8,0,0,0"
+                          Padding="12,4"
+                          Click="RefreshButton_OnClick"/>
                 </Grid>
-              </DockPanel>
-              <Border Background="{StaticResource MeterTrackBrush}"
-                      BorderBrush="{StaticResource BorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="3"
-                      ClipToBounds="True"
-                      SizeChanged="HistoryHost_OnSizeChanged">
-                <Image x:Name="HistoryImage"
-                       Stretch="Fill"
-                       RenderOptions.BitmapScalingMode="NearestNeighbor"
-                       MouseLeftButtonDown="HistoryImage_OnMouseLeftButtonDown"
-                       Cursor="Hand"/>
-              </Border>
-            </DockPanel>
-          </Border>
+                <TextBlock x:Name="HrdAudioHintText"
+                           TextWrapping="Wrap"
+                           FontSize="11"
+                           Foreground="{StaticResource MutedBrush}"
+                           Visibility="Collapsed"
+                           Text="Frequency comes from Ham Radio Deluxe TCP (control only). Audio is a separate WASAPI capture — prefer Microphone (USB Audio Device) / USB Audio CODEC or CABLE Output, not Realtek Microphone Array or headset dongles."/>
+              </StackPanel>
+            </Border>
 
-          <Border Grid.Row="1"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10"
-                  Margin="0,0,0,10">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top"
-                         Text="Spectrum"
-                         FontWeight="SemiBold"
-                         Margin="0,0,0,6"/>
-              <TextBlock DockPanel.Dock="Bottom"
-                         x:Name="SpectrumAxisText"
-                         Foreground="{StaticResource MutedBrush}"
-                         FontSize="11"
-                         Margin="0,4,0,0"
-                         Text="0 Hz                                        1500 Hz                                        3000 Hz"/>
-              <Border Background="{StaticResource MeterTrackBrush}"
-                      BorderBrush="{StaticResource BorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="3"
-                      ClipToBounds="True"
-                      SizeChanged="SpectrumHost_OnSizeChanged">
-                <Image x:Name="SpectrumImage"
-                       Stretch="Fill"
-                       RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-              </Border>
-            </DockPanel>
-          </Border>
+            <!-- Frequency source -->
+            <Border Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14"
+                    Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Frequency source"
+                           FontWeight="SemiBold"
+                           FontSize="15"
+                           Margin="0,0,0,10"/>
+                <Grid Margin="0,0,0,10">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="180"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <ComboBox x:Name="FrequencySourceCombo"
+                            Grid.Column="0"
+                            MinHeight="28"
+                            SelectionChanged="FrequencySourceCombo_OnSelectionChanged"/>
+                  <TextBlock x:Name="CatStatusText"
+                             Grid.Column="1"
+                             Margin="12,0,0,0"
+                             VerticalAlignment="Center"
+                             Foreground="{StaticResource AccentBrush}"
+                             TextWrapping="Wrap"
+                             Text="CAT: —"/>
+                </Grid>
 
-          <Border Grid.Row="2"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top"
-                         Text="Waterfall"
-                         FontWeight="SemiBold"
-                         Margin="0,0,0,6"/>
-              <TextBlock DockPanel.Dock="Bottom"
-                         Foreground="{StaticResource MutedBrush}"
-                         FontSize="11"
-                         Margin="0,4,0,0"
-                         Text="Newest at top · color = strength (dB)"/>
-              <Border Background="{StaticResource MeterTrackBrush}"
-                      BorderBrush="{StaticResource BorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="3"
-                      ClipToBounds="True"
-                      SizeChanged="WaterfallHost_OnSizeChanged">
-                <Image x:Name="WaterfallImage"
-                       Stretch="Fill"
-                       RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-              </Border>
-            </DockPanel>
-          </Border>
-        </Grid>
+                <StackPanel x:Name="HamlibSettingsPanel"
+                            Orientation="Horizontal"
+                            Margin="0,0,0,6"
+                            Visibility="Collapsed">
+                  <TextBlock Text="Host" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox x:Name="HamlibHostBox"
+                           Width="140"
+                           Text="127.0.0.1"
+                           Padding="4,2"
+                           LostFocus="HamlibSettings_OnChanged"
+                           KeyDown="CatSetting_OnKeyDown"/>
+                  <TextBlock Text="Port" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <TextBox x:Name="HamlibPortBox"
+                           Width="72"
+                           Text="4532"
+                           Padding="4,2"
+                           LostFocus="HamlibSettings_OnChanged"
+                           KeyDown="CatSetting_OnKeyDown"/>
+                </StackPanel>
 
-        <Grid Grid.Column="1">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="1.4*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-          </Grid.RowDefinitions>
+                <StackPanel x:Name="HrdSettingsPanel"
+                            Orientation="Horizontal"
+                            Margin="0,0,0,6"
+                            Visibility="Collapsed">
+                  <TextBlock Text="Host" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox x:Name="HrdHostBox"
+                           Width="140"
+                           Text="127.0.0.1"
+                           Padding="4,2"
+                           LostFocus="HrdSettings_OnChanged"
+                           KeyDown="CatSetting_OnKeyDown"/>
+                  <TextBlock Text="Port" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <TextBox x:Name="HrdPortBox"
+                           Width="72"
+                           Text="7809"
+                           Padding="4,2"
+                           LostFocus="HrdSettings_OnChanged"
+                           KeyDown="CatSetting_OnKeyDown"/>
+                  <TextBlock Text="CAT only (default 7809) — audio is the Capture device above"
+                             VerticalAlignment="Center"
+                             Margin="16,0,0,0"
+                             Foreground="{StaticResource MutedBrush}"
+                             FontSize="11"/>
+                </StackPanel>
 
-          <Border Grid.Row="0"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10"
-                  Margin="0,0,0,8">
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Text="Interferers"
-                           FontWeight="SemiBold"/>
-                <TextBlock Text="Select for detail · offset · class · SNR · duration · seen"
+                <StackPanel x:Name="ManualSettingsPanel"
+                            Orientation="Horizontal"
+                            Margin="0,0,0,6"
+                            Visibility="Visible">
+                  <TextBlock Text="MHz" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBox x:Name="ManualMhzBox"
+                           Width="100"
+                           Text="14.250"
+                           Padding="4,2"
+                           LostFocus="ManualSettings_OnChanged"
+                           KeyDown="CatSetting_OnKeyDown"/>
+                  <TextBlock Text="Mode" VerticalAlignment="Center" Margin="16,0,8,0"/>
+                  <ComboBox x:Name="ManualModeCombo"
+                            Width="90"
+                            MinHeight="28"
+                            SelectionChanged="ManualModeCombo_OnSelectionChanged"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- Clips -->
+            <Border Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14"
+                    Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Isolated clips"
+                           FontWeight="SemiBold"
+                           FontSize="15"
+                           Margin="0,0,0,10"/>
+                <CheckBox x:Name="SaveClipsCheckBox"
+                          Content="Save isolated interferer clips (WAV once per identify / change)"
+                          VerticalAlignment="Center"
+                          Checked="SaveClipsCheckBox_OnChanged"
+                          Unchecked="SaveClipsCheckBox_OnChanged"/>
+                <TextBlock Text="Band-limited per interferer — not continuous re-recording while it stays the same."
                            Foreground="{StaticResource MutedBrush}"
                            FontSize="11"
-                           Margin="0,2,0,0"
+                           Margin="22,4,0,0"
                            TextWrapping="Wrap"/>
               </StackPanel>
+            </Border>
 
-              <ListView x:Name="DetectionsList"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="{StaticResource TextBrush}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        SelectionChanged="DetectionsList_OnSelectionChanged">
-                <ListView.ItemContainerStyle>
-                  <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Padding" Value="0,3"/>
-                    <Setter Property="Focusable" Value="True"/>
-                  </Style>
-                </ListView.ItemContainerStyle>
-                <ListView.ItemTemplate>
-                  <DataTemplate>
-                    <Border Background="{StaticResource MeterTrackBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="8,5">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                          <RowDefinition Height="Auto"/>
-                          <RowDefinition Height="Auto"/>
-                          <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0"
-                                   Text="{Binding OffsetText}"
-                                   FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1"
-                                   Text="{Binding StatusText}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="11"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                                   Margin="0,2,0,0"
-                                   Foreground="{StaticResource AccentBrush}"
-                                   FontSize="12"
-                                   Text="{Binding ClassificationText}"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                   Margin="0,2,0,0"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="11"
-                                   TextWrapping="Wrap">
-                          <Run Text="{Binding SnrText, Mode=OneWay}"/>
-                          <Run Text=" · "/>
-                          <Run Text="{Binding DurationText, Mode=OneWay}"/>
-                          <Run Text=" · "/>
-                          <Run Text="{Binding SeenRangeText, Mode=OneWay}"/>
-                        </TextBlock>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
-            </DockPanel>
-          </Border>
-
-          <Border Grid.Row="1"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10"
-                  Margin="0,0,0,8">
-            <DockPanel>
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right"
-                        x:Name="OpenClipButton"
-                        Content="Open clip"
-                        Padding="10,3"
-                        IsEnabled="False"
-                        Click="OpenClipButton_OnClick"/>
-                <TextBlock Text="Selected interferer"
+            <!-- Updates + paths -->
+            <Border Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14"
+                    Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Updates &amp; paths"
                            FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
-              </DockPanel>
-              <TextBlock x:Name="SelectionDetailText"
-                         Foreground="{StaticResource MutedBrush}"
-                         FontSize="12"
+                           FontSize="15"
+                           Margin="0,0,0,10"/>
+                <Button x:Name="CheckUpdatesButton"
+                        Content="Check for updates"
+                        HorizontalAlignment="Left"
+                        Padding="12,6"
+                        Margin="0,0,0,12"
+                        Click="CheckUpdatesButton_OnClick"/>
+                <TextBlock Text="Settings file (read-only)"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           Margin="0,0,0,2"/>
+                <TextBox x:Name="SettingsPathBox"
+                         IsReadOnly="True"
+                         IsReadOnlyCaretVisible="True"
                          TextWrapping="Wrap"
-                         Text="Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip."/>
-            </DockPanel>
-          </Border>
-
-          <Border Grid.Row="2"
-                  Background="{StaticResource PanelBrush}"
-                  BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="6"
-                  Padding="10">
-            <DockPanel>
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <Button DockPanel.Dock="Right"
-                        x:Name="ExportButton"
-                        Content="Export CSV"
-                        Padding="10,4"
-                        Click="ExportButton_OnClick"/>
-                <StackPanel>
-                  <TextBlock Text="Event log"
-                             FontWeight="SemiBold"/>
-                  <TextBlock x:Name="LogCountText"
-                             Text="SQLite · 0 events"
-                             Foreground="{StaticResource MutedBrush}"
-                             FontSize="11"
-                             Margin="0,2,0,0"/>
-                </StackPanel>
-              </DockPanel>
-
-              <ListView x:Name="LogList"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="{StaticResource TextBrush}"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        SelectionChanged="LogList_OnSelectionChanged">
-                <ListView.ItemContainerStyle>
-                  <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Padding" Value="0,3"/>
-                    <Setter Property="Focusable" Value="True"/>
-                  </Style>
-                </ListView.ItemContainerStyle>
-                <ListView.ItemTemplate>
-                  <DataTemplate>
-                    <Border Background="{StaticResource MeterTrackBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Padding="8,5">
-                      <StackPanel>
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Right"
-                                     Text="{Binding TimeText}"
-                                     Foreground="{StaticResource MutedBrush}"
-                                     FontSize="11"/>
-                          <TextBlock Text="{Binding FrequencyText}"
-                                     FontWeight="SemiBold"
-                                     FontSize="12"/>
-                        </DockPanel>
-                        <TextBlock Text="{Binding SummaryText}"
-                                   Foreground="{StaticResource AccentBrush}"
-                                   FontSize="11"
-                                   Margin="0,2,0,0"/>
-                        <TextBlock Text="{Binding DetailText}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="11"
-                                   TextWrapping="Wrap"
-                                   Margin="0,2,0,0"/>
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
-            </DockPanel>
-          </Border>
-        </Grid>
-      </Grid>
-    </Grid>
+                         Padding="6,4"
+                         Margin="0,0,0,10"
+                         Background="{StaticResource MeterTrackBrush}"
+                         BorderBrush="{StaticResource BorderBrush}"
+                         Foreground="{StaticResource MutedBrush}"/>
+                <TextBlock Text="Clips folder (read-only)"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           Margin="0,0,0,2"/>
+                <TextBox x:Name="ClipsPathBox"
+                         IsReadOnly="True"
+                         IsReadOnlyCaretVisible="True"
+                         TextWrapping="Wrap"
+                         Padding="6,4"
+                         Background="{StaticResource MeterTrackBrush}"
+                         BorderBrush="{StaticResource BorderBrush}"
+                         Foreground="{StaticResource MutedBrush}"/>
+                <TextBlock x:Name="SettingsStatusText"
+                           Margin="0,10,0,0"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Text="Settings: —"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
   </DockPanel>
 </Window>

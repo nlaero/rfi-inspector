@@ -539,76 +539,272 @@
                 </DockPanel>
               </Border>
 
-              <Border Grid.Row="2"
-                      Background="{StaticResource PanelBrush}"
-                      BorderBrush="{StaticResource BorderBrush}"
-                      BorderThickness="1"
-                      CornerRadius="6"
-                      Padding="10">
-                <DockPanel>
-                  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                    <Button DockPanel.Dock="Right"
-                            x:Name="ExportButton"
-                            Content="Export CSV"
-                            Padding="10,4"
-                            Click="ExportButton_OnClick"/>
-                    <StackPanel>
-                      <TextBlock Text="Event log"
-                                 FontWeight="SemiBold"/>
-                      <TextBlock x:Name="LogCountText"
-                                 Text="SQLite · 0 events"
-                                 Foreground="{StaticResource MutedBrush}"
-                                 FontSize="11"
-                                 Margin="0,2,0,0"/>
-                    </StackPanel>
-                  </DockPanel>
+              <TabControl x:Name="MonitorSideTabs"
+                          Grid.Row="2"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          Padding="0">
+                <TabItem Header="Recommendations">
+                  <Border Background="{StaticResource PanelBrush}"
+                          BorderBrush="{StaticResource BorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="10"
+                          Margin="0,8,0,0">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Recommendations"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock x:Name="RecommendationsHeaderText"
+                                   Text="Optimized for — · mode — via Ham Radio Deluxe"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   FontSize="11"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="RecommendationsSummaryText"
+                                   Text="Start monitoring to generate mode-optimized suggestions from live interferers."
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="11"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ModeUnknownBannerText"
+                                   Text="Mode unknown — pick Digital, Voice, or CW"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Margin="0,6,0,0"
+                                   Visibility="Collapsed"
+                                   TextWrapping="Wrap"/>
+                        <UniformGrid Columns="3" Margin="0,8,0,0">
+                          <RadioButton x:Name="FamilyDigitalRadio"
+                                       Content="Digital"
+                                       GroupName="MitigationFamily"
+                                       Margin="0,0,6,0"
+                                       Checked="FamilyRadio_OnChecked"/>
+                          <RadioButton x:Name="FamilyVoiceRadio"
+                                       Content="Voice"
+                                       GroupName="MitigationFamily"
+                                       Margin="0,0,6,0"
+                                       Checked="FamilyRadio_OnChecked"/>
+                          <RadioButton x:Name="FamilyCwRadio"
+                                       Content="CW"
+                                       GroupName="MitigationFamily"
+                                       Checked="FamilyRadio_OnChecked"/>
+                        </UniformGrid>
+                        <DockPanel x:Name="ApplyControlsPanel"
+                                   Margin="0,8,0,0"
+                                   Visibility="Collapsed">
+                          <Button DockPanel.Dock="Right"
+                                  x:Name="ApplySelectedButton"
+                                  Content="Apply selected"
+                                  Padding="10,4"
+                                  Click="ApplySelectedButton_OnClick"/>
+                          <TextBlock VerticalAlignment="Center"
+                                     Foreground="{StaticResource MutedBrush}"
+                                     FontSize="11"
+                                     TextWrapping="Wrap"
+                                     Text="Select suggestions in the active family, then confirm apply via Ham Radio Deluxe."/>
+                        </DockPanel>
+                      </StackPanel>
 
-                  <ListView x:Name="LogList"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Foreground="{StaticResource TextBrush}"
-                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                            SelectionChanged="LogList_OnSelectionChanged">
-                    <ListView.ItemContainerStyle>
-                      <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Setter Property="Padding" Value="0,3"/>
-                        <Setter Property="Focusable" Value="True"/>
-                      </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                      <DataTemplate>
-                        <Border Background="{StaticResource MeterTrackBrush}"
-                                BorderBrush="{StaticResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Padding="8,5">
-                          <StackPanel>
-                            <DockPanel>
-                              <TextBlock DockPanel.Dock="Right"
-                                         Text="{Binding TimeText}"
-                                         Foreground="{StaticResource MutedBrush}"
-                                         FontSize="11"/>
-                              <TextBlock Text="{Binding FrequencyText}"
-                                         FontWeight="SemiBold"
-                                         FontSize="12"/>
-                            </DockPanel>
-                            <TextBlock Text="{Binding SummaryText}"
-                                       Foreground="{StaticResource AccentBrush}"
-                                       FontSize="11"
-                                       Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding DetailText}"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       Margin="0,2,0,0"/>
+                      <Expander x:Name="AppliedChangesExpander"
+                                DockPanel.Dock="Bottom"
+                                Header="Applied changes"
+                                IsExpanded="False"
+                                Margin="0,8,0,0"
+                                Visibility="Collapsed">
+                        <DockPanel Margin="0,8,0,0">
+                          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                            <Button x:Name="UndoLastButton"
+                                    Content="Undo last"
+                                    Padding="10,3"
+                                    Click="UndoLastButton_OnClick"/>
+                            <Button x:Name="RevertAllButton"
+                                    Content="Revert all"
+                                    Margin="8,0,0,0"
+                                    Padding="10,3"
+                                    Click="RevertAllButton_OnClick"/>
+                            <Button x:Name="CopyAppliedButton"
+                                    Content="Copy list"
+                                    Margin="8,0,0,0"
+                                    Padding="10,3"
+                                    Click="CopyAppliedButton_OnClick"/>
                           </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ListView.ItemTemplate>
-                  </ListView>
-                </DockPanel>
-              </Border>
+                          <TextBlock x:Name="AppliedScaffoldNoteText"
+                                     DockPanel.Dock="Top"
+                                     Foreground="{StaticResource MutedBrush}"
+                                     FontSize="10"
+                                     Margin="0,0,0,6"
+                                     TextWrapping="Wrap"
+                                     Text="Scaffolding: changes are tracked locally; Ham Radio Deluxe is not written until a verified path is enabled."/>
+                          <ListView x:Name="AppliedChangesList"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Foreground="{StaticResource TextBrush}"
+                                    MaxHeight="140"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListView.ItemContainerStyle>
+                              <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0,2"/>
+                                <Setter Property="Focusable" Value="False"/>
+                              </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                              <DataTemplate>
+                                <TextBlock Text="{Binding SummaryText}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                              </DataTemplate>
+                            </ListView.ItemTemplate>
+                          </ListView>
+                        </DockPanel>
+                      </Expander>
+
+                      <ListView x:Name="RecommendationsList"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="{StaticResource TextBrush}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.ItemContainerStyle>
+                          <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0,3"/>
+                            <Setter Property="Focusable" Value="False"/>
+                          </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                          <DataTemplate>
+                            <Border Background="{StaticResource MeterTrackBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8,5">
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="Auto"/>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          VerticalAlignment="Top"
+                                          Margin="0,2,8,0"
+                                          IsEnabled="{Binding IsSelectable}"
+                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                <StackPanel Grid.Column="1">
+                                  <TextBlock Text="{Binding Title}"
+                                             FontWeight="SemiBold"
+                                             TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding ControlText}"
+                                             Foreground="{StaticResource AccentBrush}"
+                                             FontSize="11"
+                                             Margin="0,2,0,0"
+                                             TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding Rationale}"
+                                             Foreground="{StaticResource MutedBrush}"
+                                             FontSize="11"
+                                             Margin="0,2,0,0"
+                                             TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding Caveat}"
+                                             Foreground="{StaticResource MutedBrush}"
+                                             FontSize="10"
+                                             FontStyle="Italic"
+                                             Margin="0,2,0,0"
+                                             TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding ApplicabilityText}"
+                                             Foreground="{StaticResource MutedBrush}"
+                                             FontSize="10"
+                                             Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding PriorityText}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}"
+                                           Margin="8,0,0,0"/>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ListView.ItemTemplate>
+                      </ListView>
+                    </DockPanel>
+                  </Border>
+                </TabItem>
+
+                <TabItem Header="Event log">
+                  <Border Background="{StaticResource PanelBrush}"
+                          BorderBrush="{StaticResource BorderBrush}"
+                          BorderThickness="1"
+                          CornerRadius="6"
+                          Padding="10"
+                          Margin="0,8,0,0">
+                    <DockPanel>
+                      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right"
+                                x:Name="ExportButton"
+                                Content="Export CSV"
+                                Padding="10,4"
+                                Click="ExportButton_OnClick"/>
+                        <StackPanel>
+                          <TextBlock Text="Event log"
+                                     FontWeight="SemiBold"/>
+                          <TextBlock x:Name="LogCountText"
+                                     Text="SQLite · 0 events"
+                                     Foreground="{StaticResource MutedBrush}"
+                                     FontSize="11"
+                                     Margin="0,2,0,0"/>
+                        </StackPanel>
+                      </DockPanel>
+
+                      <ListView x:Name="LogList"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="{StaticResource TextBrush}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                SelectionChanged="LogList_OnSelectionChanged">
+                        <ListView.ItemContainerStyle>
+                          <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0,3"/>
+                            <Setter Property="Focusable" Value="True"/>
+                          </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                          <DataTemplate>
+                            <Border Background="{StaticResource MeterTrackBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="8,5">
+                              <StackPanel>
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Right"
+                                             Text="{Binding TimeText}"
+                                             Foreground="{StaticResource MutedBrush}"
+                                             FontSize="11"/>
+                                  <TextBlock Text="{Binding FrequencyText}"
+                                             FontWeight="SemiBold"
+                                             FontSize="12"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding SummaryText}"
+                                           Foreground="{StaticResource AccentBrush}"
+                                           FontSize="11"
+                                           Margin="0,2,0,0"/>
+                                <TextBlock Text="{Binding DetailText}"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0"/>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ListView.ItemTemplate>
+                      </ListView>
+                    </DockPanel>
+                  </Border>
+                </TabItem>
+              </TabControl>
             </Grid>
           </Grid>
         </Grid>
@@ -781,6 +977,64 @@
                            FontSize="11"
                            Margin="22,4,0,0"
                            TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+
+            <!-- Mitigation apply (Ham Radio Deluxe only) -->
+            <Border x:Name="MitigationApplySettingsPanel"
+                    Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="14"
+                    Margin="0,0,0,12"
+                    Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="Mitigation apply"
+                           FontWeight="SemiBold"
+                           FontSize="15"
+                           Margin="0,0,0,10"/>
+                <CheckBox x:Name="AllowMitigationApplyCheckBox"
+                          Content="Allow applying recommended radio settings via Ham Radio Deluxe"
+                          VerticalAlignment="Center"
+                          Checked="MitigationApplySettings_OnChanged"
+                          Unchecked="MitigationApplySettings_OnChanged"/>
+                <TextBlock Text="RFI Inspector will snapshot current values before apply. You can Undo or Revert all. Default is off — nothing is written until you enable this and confirm an apply."
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           Margin="22,4,0,8"
+                           TextWrapping="Wrap"/>
+                <TextBlock Text="Categories that may be auto-applied (all off until Allow is on):"
+                           Foreground="{StaticResource MutedBrush}"
+                           FontSize="11"
+                           Margin="0,0,0,4"/>
+                <StackPanel Margin="22,0,0,8">
+                  <CheckBox x:Name="AllowApplyFilterCheckBox"
+                            Content="Filter"
+                            Margin="0,2"
+                            Checked="MitigationApplySettings_OnChanged"
+                            Unchecked="MitigationApplySettings_OnChanged"/>
+                  <CheckBox x:Name="AllowApplyNotchCheckBox"
+                            Content="Notch"
+                            Margin="0,2"
+                            Checked="MitigationApplySettings_OnChanged"
+                            Unchecked="MitigationApplySettings_OnChanged"/>
+                  <CheckBox x:Name="AllowApplyNrNbCheckBox"
+                            Content="NR / NB"
+                            Margin="0,2"
+                            Checked="MitigationApplySettings_OnChanged"
+                            Unchecked="MitigationApplySettings_OnChanged"/>
+                  <CheckBox x:Name="AllowApplyAgcCheckBox"
+                            Content="AGC"
+                            Margin="0,2"
+                            Checked="MitigationApplySettings_OnChanged"
+                            Unchecked="MitigationApplySettings_OnChanged"/>
+                </StackPanel>
+                <CheckBox x:Name="RememberFamilyOverrideCheckBox"
+                          Content="Remember last family override (otherwise always follow Ham Radio Deluxe / CAT)"
+                          VerticalAlignment="Center"
+                          Checked="MitigationApplySettings_OnChanged"
+                          Unchecked="MitigationApplySettings_OnChanged"/>
               </StackPanel>
             </Border>
 

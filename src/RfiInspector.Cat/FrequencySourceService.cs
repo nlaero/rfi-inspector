@@ -159,7 +159,7 @@ public sealed class FrequencySourceService : IAsyncDisposable
         return new Dictionary<FrequencySourceKind, IFrequencySource>
         {
             [FrequencySourceKind.Hamlib] = new HamlibFrequencySource(settings),
-            [FrequencySourceKind.Hrd] = new HrdSerialFrequencySource(settings),
+            [FrequencySourceKind.Hrd] = new HrdTcpFrequencySource(settings),
             [FrequencySourceKind.Manual] = new ManualFrequencySource(settings),
         };
     }

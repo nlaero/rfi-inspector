@@ -316,7 +316,7 @@
                         VerticalAlignment="Center"
                         Checked="SaveClipsCheckBox_OnChanged"
                         Unchecked="SaveClipsCheckBox_OnChanged"/>
-              <TextBlock Text="Band-limited per interferer — not continuous re-recording while it stays the same."
+              <TextBlock Text="Tight band around each interferer’s offset (±~40 Hz) — that noise only, not the full mix."
                          Foreground="{StaticResource MutedBrush}"
                          FontSize="11"
                          Margin="22,2,0,0"

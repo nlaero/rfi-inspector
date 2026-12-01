@@ -1485,9 +1485,12 @@ public partial class MainWindow : Window
             result.ActiveInterfererCount,
             active);
 
-        // Clips: once per durable source (and again only on meaningful offset/SNR change).
+        // Clips: once per durable source_key until classification changes (or long inactive).
+        // SNR/Hz jitter and history-log ticks must not re-write WAVs; honor ClipMinIntervalSeconds.
         var matching = ClipCaptureHelper.MatchingDetections(_settings, active);
-        var needingClip = _clipOnce.NeedingClip(matching);
+        TimeSpan clipFloor = TimeSpan.FromSeconds(
+            _settings.ClipMinIntervalSeconds < 1.0 ? 1.0 : _settings.ClipMinIntervalSeconds);
+        var needingClip = _clipOnce.NeedingClip(matching, result.Utc, clipFloor);
         if (id is not null && needingClip.Count > 0)
         {
             float[] snapshot = _clipBuffer.Snapshot();
@@ -1513,7 +1516,7 @@ public partial class MainWindow : Window
                         WavFileWriter.WriteMono16(path, isolated, sampleRate);
                         _eventStore.UpdateDetectionClipPath(id.Value, det.TrackId, path);
                         _sourceClipPaths[sourceKey] = path;
-                        _clipOnce.MarkClipped(det);
+                        _clipOnce.MarkClipped(det, result.Utc);
                         primaryClip ??= path;
                     }
 

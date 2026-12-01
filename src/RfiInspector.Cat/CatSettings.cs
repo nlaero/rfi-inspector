@@ -1,7 +1,7 @@
 namespace RfiInspector.Cat;
 
 /// <summary>
-/// User-configurable CAT / frequency-source settings (Milestone 5; persistence later).
+/// User-configurable CAT / frequency-source settings (persisted via UserSettings in Milestone 6).
 /// </summary>
 public sealed class CatSettings
 {

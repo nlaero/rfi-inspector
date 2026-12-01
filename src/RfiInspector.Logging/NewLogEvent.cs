@@ -15,6 +15,9 @@ public sealed class NewLogEvent
 
     public string? Notes { get; init; }
 
+    /// <summary>Optional path to a WAV clip captured with this event.</summary>
+    public string? ClipPath { get; init; }
+
     public IReadOnlyList<NewLogDetection> Detections { get; init; } = Array.Empty<NewLogDetection>();
 }
 

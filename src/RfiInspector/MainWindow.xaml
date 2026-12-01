@@ -17,7 +17,7 @@
                  FontSize="26"
                  FontWeight="SemiBold"
                  Foreground="{StaticResource AccentBrush}"/>
-      <TextBlock Text="Milestone 5 — frequency sources (Hamlib / HRD / Manual) + SQLite event log"
+      <TextBlock Text="Milestone 6 — settings persistence + optional interference audio clips"
                  Foreground="{StaticResource MutedBrush}"
                  Margin="0,4,0,0"/>
     </StackPanel>
@@ -45,6 +45,7 @@
               Margin="0,0,0,12">
         <Grid>
           <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -166,7 +167,8 @@
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
                   CornerRadius="4"
-                  Padding="10">
+                  Padding="10"
+                  Margin="0,0,0,10">
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -267,6 +269,28 @@
               </StackPanel>
             </Grid>
           </Border>
+
+          <!-- Clips + persistence status -->
+          <Grid Grid.Row="5">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox x:Name="SaveClipsCheckBox"
+                      Grid.Column="0"
+                      Content="Save interference audio clips"
+                      VerticalAlignment="Center"
+                      Checked="SaveClipsCheckBox_OnChanged"
+                      Unchecked="SaveClipsCheckBox_OnChanged"/>
+            <TextBlock x:Name="SettingsStatusText"
+                       Grid.Column="1"
+                       Margin="16,0,0,0"
+                       VerticalAlignment="Center"
+                       Foreground="{StaticResource MutedBrush}"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Text="Settings: —"/>
+          </Grid>
         </Grid>
       </Border>
 

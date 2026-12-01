@@ -9,6 +9,9 @@ public interface IEventStore : IDisposable
 
     long InsertEvent(NewLogEvent evt);
 
+    /// <summary>Attaches a WAV clip path to an existing event (best-effort after insert).</summary>
+    void UpdateEventClipPath(long eventId, string clipPath);
+
     IReadOnlyList<LogEvent> GetRecentEvents(int limit = 100);
 
     IReadOnlyList<LogEvent> GetEventsBetween(DateTimeOffset fromUtc, DateTimeOffset toUtcInclusive);

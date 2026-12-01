@@ -1,0 +1,74 @@
+namespace RfiInspector.Logging;
+
+/// <summary>
+/// Persisted user preferences (JSON under LocalAppData). Milestone 6.
+/// </summary>
+public sealed class UserSettings
+{
+    /// <summary>WASAPI capture device id last selected in the UI.</summary>
+    public string? SelectedDeviceId { get; set; }
+
+    /// <summary>Detection SNR threshold in dB.</summary>
+    public float SnrThresholdDb { get; set; } = 12f;
+
+    // --- Window layout basics ---
+
+    public double WindowWidth { get; set; } = 1180;
+
+    public double WindowHeight { get; set; } = 900;
+
+    public double? WindowLeft { get; set; }
+
+    public double? WindowTop { get; set; }
+
+    /// <summary>WPF <c>WindowState</c> name: Normal or Maximized (Minimized is restored as Normal).</summary>
+    public string WindowState { get; set; } = "Normal";
+
+    // --- Frequency source / CAT ---
+
+    /// <summary>Hamlib | Hrd | Manual</summary>
+    public string FrequencySource { get; set; } = "Manual";
+
+    public string HamlibHost { get; set; } = "127.0.0.1";
+
+    public int HamlibPort { get; set; } = 4532;
+
+    public string HrdPortName { get; set; } = "COM3";
+
+    public int HrdBaudRate { get; set; } = 9600;
+
+    public double ManualFrequencyMhz { get; set; } = 14.250;
+
+    public string ManualMode { get; set; } = "USB";
+
+    // --- Optional audio clips ---
+
+    /// <summary>When true, save a short WAV when a matching interference class is logged.</summary>
+    public bool SaveAudioClips { get; set; }
+
+    /// <summary>Seconds of recent audio to keep/write (clamped 1–10).</summary>
+    public double ClipDurationSeconds { get; set; } = 3.0;
+
+    /// <summary>
+    /// Directory for WAV files. Null/empty → default under LocalAppData/RfiInspector/clips.
+    /// </summary>
+    public string? ClipDirectory { get; set; }
+
+    /// <summary>
+    /// Classification names that trigger a clip (SignalCategory enum names).
+    /// Defaults to interference-oriented classes (not FT8/CW/SSB).
+    /// </summary>
+    public List<string> ClipCategories { get; set; } = CreateDefaultClipCategories();
+
+    /// <summary>Minimum seconds between successive clip writes (disk throttle).</summary>
+    public double ClipMinIntervalSeconds { get; set; } = 15.0;
+
+    public static List<string> CreateDefaultClipCategories() =>
+    [
+        "SteadyCarrier",
+        "PowerLineBuzz",
+        "BroadbandNoise",
+        "ImpulseSpike",
+        "Unknown",
+    ];
+}

@@ -29,7 +29,8 @@ public sealed class DetectionEventLogger
         string mode,
         int interfererCount,
         IReadOnlyList<NewLogDetection> activeDetections,
-        string? notes = null)
+        string? notes = null,
+        string? clipPath = null)
     {
         ArgumentNullException.ThrowIfNull(activeDetections);
 
@@ -68,6 +69,7 @@ public sealed class DetectionEventLogger
                 Mode = mode,
                 InterfererCount = interfererCount,
                 Notes = notes,
+                ClipPath = clipPath,
                 Detections = activeDetections,
             });
 

@@ -75,8 +75,8 @@ public sealed class SqliteEventStore : IEventStore
                 insertEvent.Transaction = tx;
                 insertEvent.CommandText =
                     """
-                    INSERT INTO events (utc, radio_hz, mode, interferer_count, notes)
-                    VALUES ($utc, $radio_hz, $mode, $interferer_count, $notes);
+                    INSERT INTO events (utc, radio_hz, mode, interferer_count, notes, clip_path)
+                    VALUES ($utc, $radio_hz, $mode, $interferer_count, $notes, $clip_path);
                     SELECT last_insert_rowid();
                     """;
                 insertEvent.Parameters.AddWithValue("$utc", evt.Utc.ToUniversalTime().ToString("O"));
@@ -84,6 +84,7 @@ public sealed class SqliteEventStore : IEventStore
                 insertEvent.Parameters.AddWithValue("$mode", string.IsNullOrWhiteSpace(evt.Mode) ? "UNK" : evt.Mode.Trim());
                 insertEvent.Parameters.AddWithValue("$interferer_count", evt.InterfererCount);
                 insertEvent.Parameters.AddWithValue("$notes", (object?)evt.Notes ?? DBNull.Value);
+                insertEvent.Parameters.AddWithValue("$clip_path", (object?)evt.ClipPath ?? DBNull.Value);
                 eventId = (long)(insertEvent.ExecuteScalar() ?? 0L);
             }
 
@@ -120,6 +121,24 @@ public sealed class SqliteEventStore : IEventStore
         }
     }
 
+    public void UpdateEventClipPath(long eventId, string clipPath)
+    {
+        if (string.IsNullOrWhiteSpace(clipPath))
+        {
+            throw new ArgumentException("Clip path is required.", nameof(clipPath));
+        }
+
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE events SET clip_path = $clip_path WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$clip_path", clipPath);
+            cmd.Parameters.AddWithValue("$id", eventId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     public IReadOnlyList<LogEvent> GetRecentEvents(int limit = 100)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -135,7 +154,7 @@ public sealed class SqliteEventStore : IEventStore
             {
                 cmd.CommandText =
                     """
-                    SELECT id, utc, radio_hz, mode, interferer_count, notes
+                    SELECT id, utc, radio_hz, mode, interferer_count, notes, clip_path
                     FROM events
                     ORDER BY id DESC
                     LIMIT $limit;
@@ -162,7 +181,7 @@ public sealed class SqliteEventStore : IEventStore
             {
                 cmd.CommandText =
                     """
-                    SELECT id, utc, radio_hz, mode, interferer_count, notes
+                    SELECT id, utc, radio_hz, mode, interferer_count, notes, clip_path
                     FROM events
                     WHERE utc >= $from AND utc <= $to
                     ORDER BY id ASC;
@@ -253,6 +272,7 @@ public sealed class SqliteEventStore : IEventStore
                 Mode = h.Mode,
                 InterfererCount = h.InterfererCount,
                 Notes = h.Notes,
+                ClipPath = h.ClipPath,
                 Detections = byId[h.Id],
             })
             .ToList();
@@ -267,45 +287,79 @@ public sealed class SqliteEventStore : IEventStore
             Mode = reader.GetString(3),
             InterfererCount = reader.GetInt32(4),
             Notes = reader.IsDBNull(5) ? null : reader.GetString(5),
+            ClipPath = reader.FieldCount > 6 && !reader.IsDBNull(6) ? reader.GetString(6) : null,
         };
 
     private void EnsureSchema()
     {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText =
-            """
-            CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                utc TEXT NOT NULL,
-                radio_hz INTEGER NOT NULL,
-                mode TEXT NOT NULL,
-                interferer_count INTEGER NOT NULL,
-                notes TEXT
-            );
+        using (var cmd = _connection.CreateCommand())
+        {
+            cmd.CommandText =
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    utc TEXT NOT NULL,
+                    radio_hz INTEGER NOT NULL,
+                    mode TEXT NOT NULL,
+                    interferer_count INTEGER NOT NULL,
+                    notes TEXT,
+                    clip_path TEXT
+                );
 
-            CREATE TABLE IF NOT EXISTS detections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_id INTEGER NOT NULL,
-                audio_hz REAL NOT NULL,
-                snr_db REAL NOT NULL,
-                classification TEXT NOT NULL,
-                duration_ms INTEGER NOT NULL,
-                track_id INTEGER NOT NULL,
-                FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
-            );
+                CREATE TABLE IF NOT EXISTS detections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id INTEGER NOT NULL,
+                    audio_hz REAL NOT NULL,
+                    snr_db REAL NOT NULL,
+                    classification TEXT NOT NULL,
+                    duration_ms INTEGER NOT NULL,
+                    track_id INTEGER NOT NULL,
+                    FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+                );
 
-            CREATE TABLE IF NOT EXISTS user_labels (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                detection_id INTEGER NOT NULL,
-                label TEXT NOT NULL,
-                utc TEXT NOT NULL,
-                FOREIGN KEY (detection_id) REFERENCES detections(id) ON DELETE CASCADE
-            );
+                CREATE TABLE IF NOT EXISTS user_labels (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    detection_id INTEGER NOT NULL,
+                    label TEXT NOT NULL,
+                    utc TEXT NOT NULL,
+                    FOREIGN KEY (detection_id) REFERENCES detections(id) ON DELETE CASCADE
+                );
 
-            CREATE INDEX IF NOT EXISTS ix_events_utc ON events(utc);
-            CREATE INDEX IF NOT EXISTS ix_detections_event_id ON detections(event_id);
-            CREATE INDEX IF NOT EXISTS ix_user_labels_detection_id ON user_labels(detection_id);
-            """;
-        cmd.ExecuteNonQuery();
+                CREATE INDEX IF NOT EXISTS ix_events_utc ON events(utc);
+                CREATE INDEX IF NOT EXISTS ix_detections_event_id ON detections(event_id);
+                CREATE INDEX IF NOT EXISTS ix_user_labels_detection_id ON user_labels(detection_id);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // Migrate Milestone 5 DBs that lack clip_path.
+        EnsureColumn("events", "clip_path", "TEXT");
+    }
+
+    private void EnsureColumn(string table, string column, string typeSql)
+    {
+        bool exists = false;
+        using (var probe = _connection.CreateCommand())
+        {
+            probe.CommandText = $"PRAGMA table_info({table});";
+            using var reader = probe.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+
+        if (exists)
+        {
+            return;
+        }
+
+        using var alter = _connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {typeSql};";
+        alter.ExecuteNonQuery();
     }
 }

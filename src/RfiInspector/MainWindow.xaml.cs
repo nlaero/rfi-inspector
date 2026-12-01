@@ -19,6 +19,9 @@ public partial class MainWindow : Window
     private readonly FrequencySourceService _frequency;
     private readonly IEventStore _eventStore;
     private readonly DetectionEventLogger _eventLogger;
+    private readonly UserSettingsStore _settingsStore;
+    private readonly UserSettings _settings;
+    private readonly AudioClipBuffer _clipBuffer;
     private readonly SpectrumDisplay _spectrum = new();
     private readonly WaterfallDisplay _waterfall = new();
     private readonly DispatcherTimer _uiTimer;
@@ -30,15 +33,19 @@ public partial class MainWindow : Window
     private SpectrumFrame? _latestSpectrum;
     private FrequencyReading? _latestCat;
     private bool _catUiSync;
+    private bool _settingsUiSync;
     private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastClipUtc = DateTimeOffset.MinValue;
+    private string? _preferredDeviceId;
 
     public MainWindow()
         : this(
             new WasapiCaptureService(),
-            new SpectrumAnalyzer(),
-            new DetectionEngine(),
-            new FrequencySourceService(),
-            CreateDefaultEventStore())
+            analyzer: null,
+            detection: null,
+            frequency: null,
+            eventStore: null,
+            settingsStore: null)
     {
     }
 
@@ -47,20 +54,26 @@ public partial class MainWindow : Window
         SpectrumAnalyzer? analyzer = null,
         DetectionEngine? detection = null,
         FrequencySourceService? frequency = null,
-        IEventStore? eventStore = null)
+        IEventStore? eventStore = null,
+        UserSettingsStore? settingsStore = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _analyzer = analyzer ?? new SpectrumAnalyzer();
         _detection = detection ?? new DetectionEngine();
-        _frequency = frequency ?? new FrequencySourceService();
+        _settingsStore = settingsStore ?? new UserSettingsStore();
+        _settings = _settingsStore.Load();
+        _frequency = frequency ?? new FrequencySourceService(CreateCatSettingsFromUser(_settings));
         _eventStore = eventStore ?? CreateDefaultEventStore();
         _eventLogger = new DetectionEventLogger(_eventStore, TimeSpan.FromSeconds(5));
+        _clipBuffer = new AudioClipBuffer(_settings.ClipDurationSeconds);
         InitializeComponent();
+
+        ApplyWindowLayoutFromSettings();
 
         _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
-        _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
-        UpdateSnrThresholdLabel();
+        _detection.Config.SnrThresholdDb = _settings.SnrThresholdDb;
+        _preferredDeviceId = _settings.SelectedDeviceId;
 
         _capture.LevelMeasured += OnLevelMeasured;
         _capture.SamplesAvailable += OnSamplesAvailable;
@@ -75,16 +88,41 @@ public partial class MainWindow : Window
 
         Loaded += OnLoaded;
         Closed += OnClosed;
+        LocationChanged += OnWindowLayoutChanged;
+        SizeChanged += OnWindowLayoutChanged;
+        StateChanged += OnWindowLayoutChanged;
     }
 
     private static IEventStore CreateDefaultEventStore() =>
         new SqliteEventStore(SqliteEventStore.DefaultDatabasePath);
 
+    private static CatSettings CreateCatSettingsFromUser(UserSettings s)
+    {
+        var cat = new CatSettings
+        {
+            HamlibHost = s.HamlibHost,
+            HamlibPort = s.HamlibPort,
+            HrdPortName = s.HrdPortName,
+            HrdBaudRate = s.HrdBaudRate,
+            ManualFrequencyMhz = s.ManualFrequencyMhz,
+            ManualMode = RadioMode.Normalize(s.ManualMode),
+        };
+
+        if (Enum.TryParse<FrequencySourceKind>(s.FrequencySource, ignoreCase: true, out var kind))
+        {
+            cat.ActiveSource = kind;
+        }
+
+        return cat;
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        InitializeSettingsUi();
         InitializeCatUi();
         RefreshDevices();
         RefreshLogUi(force: true);
+        UpdateSettingsStatusText();
         SetIdleUi("Select a capture device, then Start monitoring.");
         PassbandText.Text = $"View: 0–{StftConfig.DefaultViewMaxHz:0} Hz";
         UpdateSnrThresholdLabel();
@@ -96,10 +134,14 @@ public partial class MainWindow : Window
     private async void OnClosed(object? sender, EventArgs e)
     {
         _uiTimer.Stop();
+        PersistSettings();
         _capture.LevelMeasured -= OnLevelMeasured;
         _capture.SamplesAvailable -= OnSamplesAvailable;
         _capture.CaptureFailed -= OnCaptureFailed;
         _frequency.ReadingChanged -= OnFrequencyReadingChanged;
+        LocationChanged -= OnWindowLayoutChanged;
+        SizeChanged -= OnWindowLayoutChanged;
+        StateChanged -= OnWindowLayoutChanged;
         _capture.Dispose();
         try
         {
@@ -111,6 +153,20 @@ public partial class MainWindow : Window
         }
 
         _eventStore.Dispose();
+    }
+
+    private void InitializeSettingsUi()
+    {
+        _settingsUiSync = true;
+        try
+        {
+            SnrThresholdSlider.Value = _settings.SnrThresholdDb;
+            SaveClipsCheckBox.IsChecked = _settings.SaveAudioClips;
+        }
+        finally
+        {
+            _settingsUiSync = false;
+        }
     }
 
     private void InitializeCatUi()
@@ -144,17 +200,73 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyWindowLayoutFromSettings()
+    {
+        if (_settings.WindowWidth >= MinWidth)
+        {
+            Width = _settings.WindowWidth;
+        }
+
+        if (_settings.WindowHeight >= MinHeight)
+        {
+            Height = _settings.WindowHeight;
+        }
+
+        if (_settings.WindowLeft is double left && _settings.WindowTop is double top)
+        {
+            // Only apply when on-screen-ish; otherwise keep CenterScreen from XAML.
+            if (left > -10000 && top > -10000)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = left;
+                Top = top;
+            }
+        }
+
+        if (string.Equals(_settings.WindowState, "Maximized", StringComparison.OrdinalIgnoreCase))
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    private void OnWindowLayoutChanged(object? sender, EventArgs e)
+    {
+        // Persist only restored geometry; Maximized keeps last Normal size.
+        if (WindowState == WindowState.Normal)
+        {
+            _settings.WindowWidth = Width;
+            _settings.WindowHeight = Height;
+            _settings.WindowLeft = Left;
+            _settings.WindowTop = Top;
+        }
+
+        _settings.WindowState = WindowState == WindowState.Maximized ? "Maximized" : "Normal";
+    }
+
     private void RefreshButton_OnClick(object sender, RoutedEventArgs e) => RefreshDevices();
 
     private void SnrThresholdSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_detection is null)
+        if (_detection is null || _settingsUiSync)
         {
             return;
         }
 
         _detection.Config.SnrThresholdDb = (float)e.NewValue;
+        _settings.SnrThresholdDb = (float)e.NewValue;
         UpdateSnrThresholdLabel();
+    }
+
+    private void SaveClipsCheckBox_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_settingsUiSync)
+        {
+            return;
+        }
+
+        _settings.SaveAudioClips = SaveClipsCheckBox.IsChecked == true;
+        UpdateSettingsStatusText();
+        PersistSettings();
     }
 
     private void FrequencySourceCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -167,6 +279,7 @@ public partial class MainWindow : Window
         _frequency.SetActiveSource(kind);
         UpdateSourcePanels();
         ApplyCatSettingsFromUi();
+        PersistSettings();
     }
 
     private void ManualModeCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -177,19 +290,33 @@ public partial class MainWindow : Window
         }
 
         ApplyCatSettingsFromUi();
+        PersistSettings();
     }
 
-    private void HamlibSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+    private void HamlibSettings_OnChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyCatSettingsFromUi();
+        PersistSettings();
+    }
 
-    private void HrdSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+    private void HrdSettings_OnChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyCatSettingsFromUi();
+        PersistSettings();
+    }
 
-    private void ManualSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+    private void ManualSettings_OnChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyCatSettingsFromUi();
+        PersistSettings();
+    }
 
     private void CatSetting_OnKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
             ApplyCatSettingsFromUi();
+            PersistSettings();
             e.Handled = true;
         }
     }
@@ -241,6 +368,55 @@ public partial class MainWindow : Window
         {
             s.ActiveSource = kind;
         }
+
+        SyncUserSettingsFromCat(s);
+    }
+
+    private void SyncUserSettingsFromCat(CatSettings s)
+    {
+        _settings.FrequencySource = s.ActiveSource.ToString();
+        _settings.HamlibHost = s.HamlibHost;
+        _settings.HamlibPort = s.HamlibPort;
+        _settings.HrdPortName = s.HrdPortName;
+        _settings.HrdBaudRate = s.HrdBaudRate;
+        _settings.ManualFrequencyMhz = s.ManualFrequencyMhz;
+        _settings.ManualMode = s.ManualMode;
+    }
+
+    private void PersistSettings()
+    {
+        try
+        {
+            if (DeviceCombo.SelectedItem is CaptureDeviceInfo device)
+            {
+                _settings.SelectedDeviceId = device.Id;
+                _preferredDeviceId = device.Id;
+            }
+
+            _settings.SnrThresholdDb = (float)SnrThresholdSlider.Value;
+            _settings.SaveAudioClips = SaveClipsCheckBox.IsChecked == true;
+            SyncUserSettingsFromCat(_frequency.Settings);
+            _settingsStore.Save(_settings);
+            UpdateSettingsStatusText();
+        }
+        catch
+        {
+            // Persistence must not break the monitoring loop.
+        }
+    }
+
+    private void UpdateSettingsStatusText()
+    {
+        if (SettingsStatusText is null)
+        {
+            return;
+        }
+
+        string clips = _settings.SaveAudioClips
+            ? $"clips on → {UserSettingsStore.ResolveClipDirectory(_settings)}"
+            : "clips off";
+        SettingsStatusText.Text = $"Settings: {_settingsStore.SettingsPath} · {clips}";
+        SettingsStatusText.ToolTip = SettingsStatusText.Text;
     }
 
     private void OnFrequencyReadingChanged(object? sender, FrequencyReading reading)
@@ -270,11 +446,14 @@ public partial class MainWindow : Window
         try
         {
             ApplyCatSettingsFromUi();
+            PersistSettings();
             _hasLevel = false;
             _peakHoldLinear = 0;
             _latestSpectrum = null;
             _analyzer.Reset();
             _detection.Reset();
+            _clipBuffer.Clear();
+            _clipBuffer.Configure(48_000, _settings.ClipDurationSeconds);
             _eventLogger.ResetDebounce();
             _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
             _spectrum.Clear();
@@ -296,7 +475,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopButton_OnClick(object sender, RoutedEventArgs e) => StopMonitoring("Monitoring stopped.");
+    private void StopButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        PersistSettings();
+        StopMonitoring("Monitoring stopped.");
+    }
 
     private void ExportButton_OnClick(object sender, RoutedEventArgs e)
     {
@@ -364,7 +547,7 @@ public partial class MainWindow : Window
 
     private void RefreshDevices()
     {
-        var previousId = (DeviceCombo.SelectedItem as CaptureDeviceInfo)?.Id;
+        var previousId = (DeviceCombo.SelectedItem as CaptureDeviceInfo)?.Id ?? _preferredDeviceId;
         IReadOnlyList<CaptureDeviceInfo> devices;
         try
         {
@@ -393,6 +576,11 @@ public partial class MainWindow : Window
 
         selected ??= devices.FirstOrDefault(d => d.IsDefault) ?? devices[0];
         DeviceCombo.SelectedItem = selected;
+        if (selected is not null)
+        {
+            _preferredDeviceId = selected.Id;
+            _settings.SelectedDeviceId = selected.Id;
+        }
 
         if (!_capture.IsMonitoring)
         {
@@ -414,6 +602,7 @@ public partial class MainWindow : Window
 
         _analyzer.Reset();
         _detection.Reset();
+        _clipBuffer.Clear();
         ResetMeter();
         SetIdleUi(status);
         RefreshLogUi(force: true);
@@ -436,6 +625,8 @@ public partial class MainWindow : Window
         // Capture thread: enqueue into the ring buffer only — never run FFT/detection here.
         _analyzer.SetSampleRate(block.SampleRate);
         _analyzer.EnqueueSamples(block.AsSpan());
+        _clipBuffer.Configure(block.SampleRate, _settings.ClipDurationSeconds);
+        _clipBuffer.Write(block.AsSpan());
     }
 
     private void OnCaptureFailed(object? sender, Exception ex)
@@ -445,6 +636,7 @@ public partial class MainWindow : Window
             _uiTimer.Stop();
             _analyzer.Reset();
             _detection.Reset();
+            _clipBuffer.Clear();
             ResetMeter();
             SetIdleUi($"Capture failed: {ex.Message}");
             MessageBox.Show(
@@ -512,12 +704,38 @@ public partial class MainWindow : Window
             })
             .ToList();
 
+        bool wantClip = ClipCaptureHelper.ShouldCapture(_settings, active)
+            && ClipCaptureHelper.IntervalElapsed(result.Utc, _lastClipUtc, _settings);
+        float[]? snapshot = null;
+        int sampleRate = 0;
+        if (wantClip)
+        {
+            snapshot = _clipBuffer.Snapshot();
+            sampleRate = _clipBuffer.SampleRate;
+        }
+
         long? id = _eventLogger.Consider(
             result.Utc,
             cat.FrequencyHz,
             cat.Mode,
             result.ActiveInterfererCount,
             active);
+
+        if (id is not null && wantClip && snapshot is { Length: > 0 } && sampleRate > 0)
+        {
+            try
+            {
+                string dir = UserSettingsStore.ResolveClipDirectory(_settings);
+                string path = ClipCaptureHelper.BuildClipFilePath(dir, id.Value, result.Utc);
+                WavFileWriter.WriteMono16(path, snapshot, sampleRate);
+                _eventStore.UpdateEventClipPath(id.Value, path);
+                _lastClipUtc = result.Utc;
+            }
+            catch
+            {
+                // Clip write failure must not break monitoring / logging.
+            }
+        }
 
         if (id is not null)
         {

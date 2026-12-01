@@ -121,4 +121,90 @@ public sealed class SqliteEventStoreTests : IDisposable
             "SELECT name FROM sqlite_master WHERE type='table' AND name='user_labels';";
         Assert.Equal("user_labels", cmd.ExecuteScalar());
     }
+
+    [Fact]
+    public void InsertAndUpdate_ClipPathRoundTrips()
+    {
+        long id = _store.InsertEvent(new NewLogEvent
+        {
+            Utc = DateTimeOffset.Parse("2026-11-30T19:00:00Z"),
+            RadioHz = 14_074_000,
+            Mode = "USB",
+            InterfererCount = 1,
+            ClipPath = null,
+            Detections =
+            [
+                new NewLogDetection
+                {
+                    AudioHz = 900,
+                    SnrDb = 20,
+                    Classification = "SteadyCarrier",
+                    DurationMs = 2000,
+                    TrackId = 1,
+                },
+            ],
+        });
+
+        string clip = Path.Combine(Path.GetTempPath(), "rfi-clip-test.wav");
+        _store.UpdateEventClipPath(id, clip);
+
+        var recent = _store.GetRecentEvents(5);
+        Assert.Single(recent);
+        Assert.Equal(clip, recent[0].ClipPath);
+    }
+
+    [Fact]
+    public void Schema_MigratesClipPathOntoLegacyEventsTable()
+    {
+        // Simulate a Milestone 5 DB (events without clip_path), then reopen with current store.
+        string legacyDir = Path.Combine(Path.GetTempPath(), "rfi-inspector-tests", Guid.NewGuid().ToString("N"));
+        string legacyPath = Path.Combine(legacyDir, "events.db");
+        Directory.CreateDirectory(legacyDir);
+        try
+        {
+            using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={legacyPath}"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    """
+                    CREATE TABLE events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        utc TEXT NOT NULL,
+                        radio_hz INTEGER NOT NULL,
+                        mode TEXT NOT NULL,
+                        interferer_count INTEGER NOT NULL,
+                        notes TEXT
+                    );
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            using var store = new SqliteEventStore(legacyPath);
+            long id = store.InsertEvent(new NewLogEvent
+            {
+                Utc = DateTimeOffset.UtcNow,
+                RadioHz = 7_000_000,
+                Mode = "LSB",
+                InterfererCount = 0,
+                ClipPath = "/tmp/legacy-clip.wav",
+            });
+            Assert.True(id > 0);
+            Assert.Equal("/tmp/legacy-clip.wav", store.GetRecentEvents(1)[0].ClipPath);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(legacyDir))
+                {
+                    Directory.Delete(legacyDir, recursive: true);
+                }
+            }
+            catch
+            {
+                // Best-effort.
+            }
+        }
+    }
 }

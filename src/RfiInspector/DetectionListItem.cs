@@ -14,6 +14,7 @@ public sealed class DetectionListItem
         SnrDb = track.SnrDb;
         Duration = track.Duration;
         IsActive = track.IsActive;
+        Classification = track.Classification;
     }
 
     public SignalTrack Track { get; }
@@ -26,9 +27,13 @@ public sealed class DetectionListItem
 
     public bool IsActive { get; }
 
+    public ClassificationResult Classification { get; }
+
     public string OffsetText => $"{OffsetHz:0} Hz";
 
     public string SnrText => $"{SnrDb:0.0} dB";
+
+    public string ClassificationText => FormatCategory(Classification.Category);
 
     public string DurationText
     {
@@ -44,4 +49,16 @@ public sealed class DetectionListItem
     }
 
     public string StatusText => IsActive ? "Active" : "Recent";
+
+    public static string FormatCategory(SignalCategory category) => category switch
+    {
+        SignalCategory.Ft8Ft4 => "FT8/FT4",
+        SignalCategory.Cw => "CW",
+        SignalCategory.SsbVoice => "SSB Voice",
+        SignalCategory.SteadyCarrier => "Steady Carrier",
+        SignalCategory.PowerLineBuzz => "Power-line / Buzz",
+        SignalCategory.BroadbandNoise => "Broadband Noise",
+        SignalCategory.ImpulseSpike => "Impulse / Spike",
+        _ => "Other / Unknown",
+    };
 }

@@ -17,7 +17,7 @@
                  FontSize="26"
                  FontWeight="SemiBold"
                  Foreground="{StaticResource AccentBrush}"/>
-      <TextBlock Text="Milestone 3 — noise floor, peaks, trackers, and interferer count"
+      <TextBlock Text="Milestone 4 — rule-based signal classification on tracked detections"
                  Foreground="{StaticResource MutedBrush}"
                  Margin="0,4,0,0"/>
     </StackPanel>
@@ -245,7 +245,7 @@
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
               <TextBlock Text="Detections"
                          FontWeight="SemiBold"/>
-              <TextBlock Text="Offset · SNR · duration"
+              <TextBlock Text="Offset · class · SNR · duration"
                          Foreground="{StaticResource MutedBrush}"
                          FontSize="11"
                          Margin="0,2,0,0"/>
@@ -278,6 +278,7 @@
                       <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                       </Grid.RowDefinitions>
                       <TextBlock Grid.Row="0" Grid.Column="0"
                                  Text="{Binding OffsetText}"
@@ -287,6 +288,11 @@
                                  Foreground="{StaticResource MutedBrush}"
                                  FontSize="11"/>
                       <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                 Margin="0,2,0,0"
+                                 Foreground="{StaticResource AccentBrush}"
+                                 FontSize="12"
+                                 Text="{Binding ClassificationText}"/>
+                      <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                  Margin="0,2,0,0"
                                  Foreground="{StaticResource MutedBrush}">
                         <Run Text="{Binding SnrText, Mode=OneWay}"/>

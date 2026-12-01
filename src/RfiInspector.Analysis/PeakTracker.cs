@@ -94,6 +94,8 @@ public sealed class PeakTracker
             TrackId = id;
             FrequencyHz = peak.FrequencyHz;
             SnrDb = peak.SnrDb;
+            MinSnrDb = peak.SnrDb;
+            MaxSnrDb = peak.SnrDb;
             FirstSeenUtc = utc;
             LastSeenUtc = utc;
             HitCount = 1;
@@ -110,6 +112,10 @@ public sealed class PeakTracker
         public double FrequencyHz { get; private set; }
 
         public float SnrDb { get; private set; }
+
+        public float MinSnrDb { get; private set; }
+
+        public float MaxSnrDb { get; private set; }
 
         public DateTimeOffset FirstSeenUtc { get; }
 
@@ -133,6 +139,16 @@ public sealed class PeakTracker
         {
             FrequencyHz = (FrequencyEma * peak.FrequencyHz) + ((1f - FrequencyEma) * FrequencyHz);
             SnrDb = peak.SnrDb;
+            if (peak.SnrDb < MinSnrDb)
+            {
+                MinSnrDb = peak.SnrDb;
+            }
+
+            if (peak.SnrDb > MaxSnrDb)
+            {
+                MaxSnrDb = peak.SnrDb;
+            }
+
             LastSeenUtc = utc;
             HitCount++;
             ConsecutiveMisses = 0;
@@ -167,6 +183,12 @@ public sealed class PeakTracker
                 duration = TimeSpan.Zero;
             }
 
+            float envelopeVariationDb = MaxSnrDb - MinSnrDb;
+            if (envelopeVariationDb < 0f)
+            {
+                envelopeVariationDb = 0f;
+            }
+
             return new SignalTrack(
                 TrackId,
                 FrequencyHz,
@@ -177,7 +199,9 @@ public sealed class PeakTracker
                 FirstSeenUtc,
                 LastSeenUtc,
                 HitCount,
-                LivedFrames);
+                LivedFrames,
+                ClassificationResult.Unknown,
+                envelopeVariationDb);
         }
 
         private void AdvanceLife(long frameIndex)

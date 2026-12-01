@@ -1,7 +1,13 @@
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using RfiInspector.Analysis;
 using RfiInspector.Audio;
+using RfiInspector.Cat;
+using RfiInspector.Logging;
 
 namespace RfiInspector;
 
@@ -10,6 +16,9 @@ public partial class MainWindow : Window
     private readonly IAudioCaptureService _capture;
     private readonly SpectrumAnalyzer _analyzer;
     private readonly DetectionEngine _detection;
+    private readonly FrequencySourceService _frequency;
+    private readonly IEventStore _eventStore;
+    private readonly DetectionEventLogger _eventLogger;
     private readonly SpectrumDisplay _spectrum = new();
     private readonly WaterfallDisplay _waterfall = new();
     private readonly DispatcherTimer _uiTimer;
@@ -19,31 +28,44 @@ public partial class MainWindow : Window
     private double _peakHoldLinear;
     private DateTimeOffset _peakHoldUntil;
     private SpectrumFrame? _latestSpectrum;
+    private FrequencyReading? _latestCat;
+    private bool _catUiSync;
+    private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
 
     public MainWindow()
-        : this(new WasapiCaptureService(), new SpectrumAnalyzer(), new DetectionEngine())
+        : this(
+            new WasapiCaptureService(),
+            new SpectrumAnalyzer(),
+            new DetectionEngine(),
+            new FrequencySourceService(),
+            CreateDefaultEventStore())
     {
     }
 
     internal MainWindow(
         IAudioCaptureService capture,
         SpectrumAnalyzer? analyzer = null,
-        DetectionEngine? detection = null)
+        DetectionEngine? detection = null,
+        FrequencySourceService? frequency = null,
+        IEventStore? eventStore = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _analyzer = analyzer ?? new SpectrumAnalyzer();
         _detection = detection ?? new DetectionEngine();
+        _frequency = frequency ?? new FrequencySourceService();
+        _eventStore = eventStore ?? CreateDefaultEventStore();
+        _eventLogger = new DetectionEventLogger(_eventStore, TimeSpan.FromSeconds(5));
         InitializeComponent();
 
         _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
-        // Slider default is 12 dB; keep engine in sync after XAML load.
         _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
         UpdateSnrThresholdLabel();
 
         _capture.LevelMeasured += OnLevelMeasured;
         _capture.SamplesAvailable += OnSamplesAvailable;
         _capture.CaptureFailed += OnCaptureFailed;
+        _frequency.ReadingChanged += OnFrequencyReadingChanged;
 
         _uiTimer = new DispatcherTimer
         {
@@ -55,22 +77,71 @@ public partial class MainWindow : Window
         Closed += OnClosed;
     }
 
+    private static IEventStore CreateDefaultEventStore() =>
+        new SqliteEventStore(SqliteEventStore.DefaultDatabasePath);
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        InitializeCatUi();
         RefreshDevices();
+        RefreshLogUi(force: true);
         SetIdleUi("Select a capture device, then Start monitoring.");
         PassbandText.Text = $"View: 0–{StftConfig.DefaultViewMaxHz:0} Hz";
         UpdateSnrThresholdLabel();
         ClearDetectionsUi();
+        _frequency.Start();
+        ApplyFrequencyReading(_frequency.Latest);
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    private async void OnClosed(object? sender, EventArgs e)
     {
         _uiTimer.Stop();
         _capture.LevelMeasured -= OnLevelMeasured;
         _capture.SamplesAvailable -= OnSamplesAvailable;
         _capture.CaptureFailed -= OnCaptureFailed;
+        _frequency.ReadingChanged -= OnFrequencyReadingChanged;
         _capture.Dispose();
+        try
+        {
+            await _frequency.DisposeAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+            // Best-effort shutdown.
+        }
+
+        _eventStore.Dispose();
+    }
+
+    private void InitializeCatUi()
+    {
+        _catUiSync = true;
+        try
+        {
+            FrequencySourceCombo.Items.Clear();
+            FrequencySourceCombo.Items.Add(FrequencySourceKind.Hamlib);
+            FrequencySourceCombo.Items.Add(FrequencySourceKind.Hrd);
+            FrequencySourceCombo.Items.Add(FrequencySourceKind.Manual);
+            FrequencySourceCombo.SelectedItem = _frequency.Settings.ActiveSource;
+
+            ManualModeCombo.Items.Clear();
+            foreach (var mode in RadioMode.CommonModes)
+            {
+                ManualModeCombo.Items.Add(mode);
+            }
+
+            ManualModeCombo.SelectedItem = RadioMode.Normalize(_frequency.Settings.ManualMode);
+            HamlibHostBox.Text = _frequency.Settings.HamlibHost;
+            HamlibPortBox.Text = _frequency.Settings.HamlibPort.ToString(CultureInfo.InvariantCulture);
+            HrdPortBox.Text = _frequency.Settings.HrdPortName;
+            HrdBaudBox.Text = _frequency.Settings.HrdBaudRate.ToString(CultureInfo.InvariantCulture);
+            ManualMhzBox.Text = _frequency.Settings.ManualFrequencyMhz.ToString("0.000", CultureInfo.InvariantCulture);
+            UpdateSourcePanels();
+        }
+        finally
+        {
+            _catUiSync = false;
+        }
     }
 
     private void RefreshButton_OnClick(object sender, RoutedEventArgs e) => RefreshDevices();
@@ -86,6 +157,108 @@ public partial class MainWindow : Window
         UpdateSnrThresholdLabel();
     }
 
+    private void FrequencySourceCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_catUiSync || FrequencySourceCombo.SelectedItem is not FrequencySourceKind kind)
+        {
+            return;
+        }
+
+        _frequency.SetActiveSource(kind);
+        UpdateSourcePanels();
+        ApplyCatSettingsFromUi();
+    }
+
+    private void ManualModeCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_catUiSync)
+        {
+            return;
+        }
+
+        ApplyCatSettingsFromUi();
+    }
+
+    private void HamlibSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+
+    private void HrdSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+
+    private void ManualSettings_OnChanged(object sender, RoutedEventArgs e) => ApplyCatSettingsFromUi();
+
+    private void CatSetting_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            ApplyCatSettingsFromUi();
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateSourcePanels()
+    {
+        var kind = FrequencySourceCombo.SelectedItem is FrequencySourceKind k
+            ? k
+            : FrequencySourceKind.Manual;
+        HamlibSettingsPanel.Visibility = kind == FrequencySourceKind.Hamlib ? Visibility.Visible : Visibility.Collapsed;
+        HrdSettingsPanel.Visibility = kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
+        ManualSettingsPanel.Visibility = kind == FrequencySourceKind.Manual ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyCatSettingsFromUi()
+    {
+        if (_catUiSync)
+        {
+            return;
+        }
+
+        var s = _frequency.Settings;
+        s.HamlibHost = string.IsNullOrWhiteSpace(HamlibHostBox.Text) ? "127.0.0.1" : HamlibHostBox.Text.Trim();
+        if (int.TryParse(HamlibPortBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int port)
+            && port is > 0 and < 65536)
+        {
+            s.HamlibPort = port;
+        }
+
+        s.HrdPortName = string.IsNullOrWhiteSpace(HrdPortBox.Text) ? "COM3" : HrdPortBox.Text.Trim();
+        if (int.TryParse(HrdBaudBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int baud)
+            && baud > 0)
+        {
+            s.HrdBaudRate = baud;
+        }
+
+        if (double.TryParse(ManualMhzBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double mhz)
+            && mhz > 0)
+        {
+            s.ManualFrequencyMhz = mhz;
+        }
+
+        if (ManualModeCombo.SelectedItem is string mode)
+        {
+            s.ManualMode = RadioMode.Normalize(mode);
+        }
+
+        if (FrequencySourceCombo.SelectedItem is FrequencySourceKind kind)
+        {
+            s.ActiveSource = kind;
+        }
+    }
+
+    private void OnFrequencyReadingChanged(object? sender, FrequencyReading reading)
+    {
+        Dispatcher.BeginInvoke(() => ApplyFrequencyReading(reading));
+    }
+
+    private void ApplyFrequencyReading(FrequencyReading reading)
+    {
+        _latestCat = reading;
+        string link = reading.IsConnected ? "Connected" : "Disconnected";
+        CatStatusText.Text = $"{link} · {reading.FrequencyDisplay} {reading.Mode} · {reading.Source}";
+        if (!string.IsNullOrWhiteSpace(reading.StatusMessage))
+        {
+            CatStatusText.ToolTip = reading.StatusMessage;
+        }
+    }
+
     private void StartButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (DeviceCombo.SelectedItem is not CaptureDeviceInfo device)
@@ -96,11 +269,13 @@ public partial class MainWindow : Window
 
         try
         {
+            ApplyCatSettingsFromUi();
             _hasLevel = false;
             _peakHoldLinear = 0;
             _latestSpectrum = null;
             _analyzer.Reset();
             _detection.Reset();
+            _eventLogger.ResetDebounce();
             _detection.Config.SnrThresholdDb = (float)SnrThresholdSlider.Value;
             _spectrum.Clear();
             _waterfall.Clear();
@@ -122,6 +297,50 @@ public partial class MainWindow : Window
     }
 
     private void StopButton_OnClick(object sender, RoutedEventArgs e) => StopMonitoring("Monitoring stopped.");
+
+    private void ExportButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var events = _eventStore.GetRecentEvents(limit: 10_000);
+            if (events.Count == 0)
+            {
+                MessageBox.Show(
+                    this,
+                    "No events to export yet. Events are written when detections/interferers are active.",
+                    "RFI Inspector",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export RFI events",
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                FileName = $"rfi-events-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+                AddExtension = true,
+                DefaultExt = ".csv",
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            CsvEventExporter.ExportToFile(events, dialog.FileName);
+            StatusText.Text = $"Exported {events.Count} event(s) to {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"CSV export failed:\n\n{ex.Message}",
+                "RFI Inspector",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
 
     private void SpectrumHost_OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -197,6 +416,7 @@ public partial class MainWindow : Window
         _detection.Reset();
         ResetMeter();
         SetIdleUi(status);
+        RefreshLogUi(force: true);
     }
 
     private void OnLevelMeasured(object? sender, AudioLevelSample sample)
@@ -273,6 +493,61 @@ public partial class MainWindow : Window
         if (lastDetection is not null)
         {
             UpdateDetectionsUi(lastDetection);
+            ConsiderLogging(lastDetection);
+        }
+    }
+
+    private void ConsiderLogging(DetectionResult result)
+    {
+        var cat = _latestCat ?? _frequency.Latest;
+        var active = result.Tracks
+            .Where(t => t.IsActive)
+            .Select(t => new NewLogDetection
+            {
+                AudioHz = t.FrequencyHz,
+                SnrDb = t.SnrDb,
+                Classification = t.Classification.Category.ToString(),
+                DurationMs = (int)Math.Round(t.Duration.TotalMilliseconds),
+                TrackId = t.TrackId,
+            })
+            .ToList();
+
+        long? id = _eventLogger.Consider(
+            result.Utc,
+            cat.FrequencyHz,
+            cat.Mode,
+            result.ActiveInterfererCount,
+            active);
+
+        if (id is not null)
+        {
+            RefreshLogUi(force: true);
+        }
+        else
+        {
+            RefreshLogUi(force: false);
+        }
+    }
+
+    private void RefreshLogUi(bool force)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!force && now - _lastLogUiRefresh < TimeSpan.FromSeconds(2))
+        {
+            return;
+        }
+
+        _lastLogUiRefresh = now;
+        try
+        {
+            int count = _eventStore.CountEvents();
+            LogCountText.Text = $"SQLite · {count} event(s)";
+            var recent = _eventStore.GetRecentEvents(limit: 40);
+            LogList.ItemsSource = recent.Select(e => new LogListItem(e)).ToList();
+        }
+        catch (Exception ex)
+        {
+            LogCountText.Text = $"SQLite error: {ex.Message}";
         }
     }
 

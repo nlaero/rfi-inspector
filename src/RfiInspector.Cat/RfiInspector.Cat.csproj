@@ -5,7 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>RfiInspector.Cat</RootNamespace>
-    <Description>Hamlib / manual frequency CAT client (stub — Milestone 5).</Description>
+    <Description>Hamlib, HRD serial, and manual frequency / mode sources.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
 
 </Project>

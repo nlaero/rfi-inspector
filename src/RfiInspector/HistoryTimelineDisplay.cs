@@ -6,16 +6,22 @@ using RfiInspector.Logging;
 namespace RfiInspector;
 
 /// <summary>
-/// Rolling interference chart: audio offset (Hz) vs time.
+/// Rolling interference chart: SNR (dB) vs time.
 /// One continuous colored polyline per interferer track, with a legend key.
 /// </summary>
 public sealed class HistoryTimelineDisplay
 {
+    /// <summary>Default SNR axis floor (dB).</summary>
+    public const double DefaultMinSnrDb = 0.0;
+
+    /// <summary>Default SNR axis ceiling (dB).</summary>
+    public const double DefaultMaxSnrDb = 40.0;
+
     private WriteableBitmap? _bitmap;
     private int _width;
     private int _height;
-    private double _viewMinHz;
-    private double _viewMaxHz = 3000;
+    private double _viewMinSnrDb = DefaultMinSnrDb;
+    private double _viewMaxSnrDb = DefaultMaxSnrDb;
     private DateTimeOffset _historyFromUtc = DateTimeOffset.UtcNow.AddHours(-1);
     private DateTimeOffset _historyToUtc = DateTimeOffset.UtcNow;
     private DateTimeOffset _viewFromUtc = DateTimeOffset.UtcNow.AddMinutes(-15);
@@ -36,9 +42,9 @@ public sealed class HistoryTimelineDisplay
 
     public DateTimeOffset HistoryToUtc => _historyToUtc;
 
-    public double ViewMinHz => _viewMinHz;
+    public double ViewMinSnrDb => _viewMinSnrDb;
 
-    public double ViewMaxHz => _viewMaxHz;
+    public double ViewMaxSnrDb => _viewMaxSnrDb;
 
     /// <summary>0 = oldest history, 1 = live (newest) edge.</summary>
     public double ScrollNorm => _scrollNorm;
@@ -50,15 +56,16 @@ public sealed class HistoryTimelineDisplay
     /// <summary>Color → interferer key for the visible window (stable per track id).</summary>
     public IReadOnlyList<TimelineLegendItem> Legend => _legend;
 
-    public void SetViewRange(double minHz, double maxHz)
+    /// <summary>Sets the visible SNR (dB) range. Stronger SNR plots higher.</summary>
+    public void SetSnrViewRange(double minSnrDb, double maxSnrDb)
     {
-        if (maxHz <= minHz)
+        if (maxSnrDb <= minSnrDb)
         {
-            throw new ArgumentOutOfRangeException(nameof(maxHz));
+            throw new ArgumentOutOfRangeException(nameof(maxSnrDb));
         }
 
-        _viewMinHz = Math.Max(0, minHz);
-        _viewMaxHz = maxHz;
+        _viewMinSnrDb = minSnrDb;
+        _viewMaxSnrDb = maxSnrDb;
     }
 
     /// <summary>
@@ -129,7 +136,7 @@ public sealed class HistoryTimelineDisplay
     }
 
     /// <summary>
-    /// Rebuilds the visible window: one continuous colored line per track id.
+    /// Rebuilds the visible window: one continuous colored SNR line per track id.
     /// </summary>
     public void Render(IReadOnlyList<LogEvent> events)
     {
@@ -147,7 +154,7 @@ public sealed class HistoryTimelineDisplay
         DrawGrid(pixels, stride);
 
         double spanSec = Math.Max(1.0, (_viewToUtc - _viewFromUtc).TotalSeconds);
-        double hzSpan = Math.Max(1.0, _viewMaxHz - _viewMinHz);
+        double snrSpan = Math.Max(1.0, _viewMaxSnrDb - _viewMinSnrDb);
 
         // Collect samples in/near the view, grouped by track.
         var byTrack = new Dictionary<int, List<TimelineSample>>();
@@ -192,8 +199,9 @@ public sealed class HistoryTimelineDisplay
                 double xNorm = (sample.Event.Utc - _viewFromUtc).TotalSeconds / spanSec;
                 int cx = (int)Math.Round(xNorm * (_width - 1));
 
-                double hz = sample.Detection.AudioHz;
-                double yNorm = 1.0 - ((hz - _viewMinHz) / hzSpan);
+                double snr = sample.Detection.SnrDb;
+                // Stronger SNR → higher on the chart (smaller pixel Y).
+                double yNorm = 1.0 - ((snr - _viewMinSnrDb) / snrSpan);
                 int cy = (int)Math.Round(yNorm * (_height - 1));
 
                 points.Add((cx, cy, sample));
@@ -224,7 +232,7 @@ public sealed class HistoryTimelineDisplay
 
                 int plotX = Math.Clamp(cx, 0, _width - 1);
                 int plotY = Math.Clamp(cy, 0, _height - 1);
-                if (sample.Detection.AudioHz < _viewMinHz || sample.Detection.AudioHz > _viewMaxHz)
+                if (sample.Detection.SnrDb < _viewMinSnrDb || sample.Detection.SnrDb > _viewMaxSnrDb)
                 {
                     continue;
                 }
@@ -249,12 +257,12 @@ public sealed class HistoryTimelineDisplay
                 color));
         }
 
-        // Legend ordered by latest offset (Hz) so nearby interferers sit near each other.
+        // Legend ordered by latest SNR (stronger first) so loud interferers sit at the top.
         legend.Sort((a, b) =>
         {
-            var sa = byTrack[a.TrackId][^1].Detection.AudioHz;
-            var sb = byTrack[b.TrackId][^1].Detection.AudioHz;
-            return sa.CompareTo(sb);
+            var sa = byTrack[a.TrackId][^1].Detection.SnrDb;
+            var sb = byTrack[b.TrackId][^1].Detection.SnrDb;
+            return sb.CompareTo(sa);
         });
 
         _markers = markers;
@@ -330,6 +338,9 @@ public sealed class HistoryTimelineDisplay
     public static Color ToWpfColor((byte r, byte g, byte b) rgb) =>
         TrackColorPalette.ToWpfColor(rgb);
 
+    /// <summary>
+    /// Legend label keeps offset/class/id for identification; plotted Y is SNR.
+    /// </summary>
     public static string FormatLegendLabel(LogDetection detection)
     {
         ArgumentNullException.ThrowIfNull(detection);
@@ -387,15 +398,12 @@ public sealed class HistoryTimelineDisplay
 
     private void DrawGrid(byte[] pixels, int stride)
     {
-        for (int khz = 0; khz <= 3; khz++)
+        // Horizontal SNR grid every 10 dB within the view range.
+        double snrSpan = Math.Max(1.0, _viewMaxSnrDb - _viewMinSnrDb);
+        double start = Math.Ceiling(_viewMinSnrDb / 10.0) * 10.0;
+        for (double snr = start; snr <= _viewMaxSnrDb + 0.001; snr += 10.0)
         {
-            double hz = khz * 1000.0;
-            if (hz < _viewMinHz || hz > _viewMaxHz)
-            {
-                continue;
-            }
-
-            double yNorm = 1.0 - ((hz - _viewMinHz) / Math.Max(1.0, _viewMaxHz - _viewMinHz));
+            double yNorm = 1.0 - ((snr - _viewMinSnrDb) / snrSpan);
             int y = (int)Math.Round(yNorm * (_height - 1));
             y = Math.Clamp(y, 0, _height - 1);
             for (int x = 0; x < _width; x++)

@@ -89,7 +89,9 @@ public partial class MainWindow : Window
 
         _spectrum.SetViewRange(0, StftConfig.DefaultViewMaxHz);
         _waterfall.SetViewRange(0, StftConfig.DefaultViewMaxHz);
-        _history.SetViewRange(0, StftConfig.DefaultViewMaxHz);
+        _history.SetSnrViewRange(
+            HistoryTimelineDisplay.DefaultMinSnrDb,
+            HistoryTimelineDisplay.DefaultMaxSnrDb);
         _detection.Config.SnrThresholdDb = _settings.SnrThresholdDb;
         _preferredDeviceId = _settings.SelectedDeviceId;
 
@@ -1391,7 +1393,7 @@ public partial class MainWindow : Window
             string follow = _history.IsFollowingLive ? " · live" : " · scrolled";
             int tracks = _history.Legend.Count;
             HistoryAxisText.Text =
-                $"Offset Hz vs time · showing {fromLocal}–{toLocal}{follow} · {tracks} interferer line{(tracks == 1 ? string.Empty : "s")} · click a line or legend";
+                $"SNR (dB) vs time · showing {fromLocal}–{toLocal}{follow} · {tracks} interferer line{(tracks == 1 ? string.Empty : "s")} · click a line or legend";
             SyncHistoryScrollBar();
         }
         catch (Exception ex)

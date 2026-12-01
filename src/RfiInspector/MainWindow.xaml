@@ -251,7 +251,7 @@
                                  FontWeight="SemiBold"
                                  FontSize="15"/>
                       <TextBlock x:Name="HistoryAxisText"
-                                 Text="Offset Hz vs time · one colored line per interferer · click a line or legend"
+                                 Text="SNR (dB) vs time · one colored line per interferer · click a line or legend"
                                  Foreground="{StaticResource MutedBrush}"
                                  FontSize="11"
                                  Margin="0,2,0,0"/>

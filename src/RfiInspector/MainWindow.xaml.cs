@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private FrequencyReading? _latestCat;
     private bool _catUiSync;
     private bool _settingsUiSync;
+    private bool _deviceComboSync;
     private bool _updateCheckInProgress;
     private DateTimeOffset _lastLogUiRefresh = DateTimeOffset.MinValue;
     private DateTimeOffset _lastClipUtc = DateTimeOffset.MinValue;
@@ -399,6 +400,22 @@ public partial class MainWindow : Window
 
     private void RefreshButton_OnClick(object sender, RoutedEventArgs e) => RefreshDevices();
 
+    private void DeviceCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_settingsUiSync || _deviceComboSync)
+        {
+            return;
+        }
+
+        // Persist mid-session picks even if monitoring is never started.
+        if (DeviceCombo.SelectedItem is CaptureDeviceInfo device)
+        {
+            _preferredDeviceId = device.Id;
+            _settings.SelectedDeviceId = device.Id;
+            PersistSettings();
+        }
+    }
+
     private void SnrThresholdSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_detection is null || _settingsUiSync)
@@ -433,6 +450,9 @@ public partial class MainWindow : Window
         _frequency.SetActiveSource(kind);
         UpdateSourcePanels();
         ApplyCatSettingsFromUi();
+        // Ham Radio Deluxe CAT does not supply audio — re-run capture heuristics so we
+        // do not stay on a built-in Realtek mic when a radio / VAC device is present.
+        RefreshDevices();
         PersistSettings();
     }
 
@@ -509,6 +529,10 @@ public partial class MainWindow : Window
         HamlibSettingsPanel.Visibility = kind == FrequencySourceKind.Hamlib ? Visibility.Visible : Visibility.Collapsed;
         HrdSettingsPanel.Visibility = kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
         ManualSettingsPanel.Visibility = kind == FrequencySourceKind.Manual ? Visibility.Visible : Visibility.Collapsed;
+        if (HrdAudioHintText is not null)
+        {
+            HrdAudioHintText.Visibility = kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void ApplyCatSettingsFromUi()
@@ -744,31 +768,50 @@ public partial class MainWindow : Window
             return;
         }
 
-        DeviceCombo.ItemsSource = devices;
+        bool preferStationAudio = TryGetSelectedFrequencySource(out var freqKind)
+            && freqKind == FrequencySourceKind.Hrd;
+
+        CaptureDeviceInfo? selected = devices.Count == 0
+            ? null
+            : CaptureDevicePreference.Select(devices, previousId, preferStationAudio);
+
+        _deviceComboSync = true;
+        try
+        {
+            DeviceCombo.ItemsSource = devices;
+            DeviceCombo.SelectedItem = selected;
+        }
+        finally
+        {
+            _deviceComboSync = false;
+        }
+
         if (devices.Count == 0)
         {
-            DeviceCombo.SelectedItem = null;
             SetIdleUi("No active WASAPI capture devices found.");
             return;
         }
 
-        CaptureDeviceInfo? selected = null;
-        if (previousId is not null)
-        {
-            selected = devices.FirstOrDefault(d => d.Id == previousId);
-        }
-
-        selected ??= devices.FirstOrDefault(d => d.IsDefault) ?? devices[0];
-        DeviceCombo.SelectedItem = selected;
         if (selected is not null)
         {
             _preferredDeviceId = selected.Id;
             _settings.SelectedDeviceId = selected.Id;
+            // Persist auto-pick / restored id (SelectionChanged suppressed during sync).
+            PersistSettings();
         }
 
         if (!_capture.IsMonitoring)
         {
-            SetIdleUi($"{devices.Count} capture device(s) available.");
+            string hint = preferStationAudio && selected is not null
+                && CaptureDevicePreference.LooksLikeRadioOrVac(selected.FriendlyName)
+                ? $" · auto-selected station audio “{selected.FriendlyName}”"
+                : preferStationAudio
+                    && selected is not null
+                    && (CaptureDevicePreference.LooksLikeBuiltInMic(selected.FriendlyName)
+                        || CaptureDevicePreference.LooksLikeHeadset(selected.FriendlyName))
+                    ? " · pick Microphone (USB Audio Device) / CODEC or CABLE (not Realtek Array or headset)"
+                    : string.Empty;
+            SetIdleUi($"{devices.Count} capture device(s) available{hint}.");
         }
     }
 

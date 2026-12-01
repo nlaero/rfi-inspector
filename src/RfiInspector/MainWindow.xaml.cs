@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private double _peakHoldLinear;
     private DateTimeOffset _peakHoldUntil;
     private SpectrumFrame? _latestSpectrum;
+    private IReadOnlyList<InterfererMarker> _latestMarkers = Array.Empty<InterfererMarker>();
     private FrequencyReading? _latestCat;
     private bool _catUiSync;
     private bool _settingsUiSync;
@@ -720,6 +721,7 @@ public partial class MainWindow : Window
             _hasLevel = false;
             _peakHoldLinear = 0;
             _latestSpectrum = null;
+            _latestMarkers = Array.Empty<InterfererMarker>();
             _analyzer.Reset();
             _detection.Reset();
             _clipBuffer.Clear();
@@ -809,7 +811,7 @@ public partial class MainWindow : Window
         SpectrumImage.Source = _spectrum.Source;
         if (_latestSpectrum is not null)
         {
-            _spectrum.Render(_latestSpectrum);
+            _spectrum.Render(_latestSpectrum, _latestMarkers);
         }
     }
 
@@ -818,6 +820,7 @@ public partial class MainWindow : Window
         int w = Math.Max(8, (int)e.NewSize.Width);
         int h = Math.Max(8, (int)e.NewSize.Height);
         _waterfall.EnsureSize(w, h);
+        _waterfall.SetActiveMarkers(_latestMarkers);
         WaterfallImage.Source = _waterfall.Source;
     }
 
@@ -1195,12 +1198,16 @@ public partial class MainWindow : Window
         DetectionResult? lastDetection = null;
         for (int i = 0; i < _frameScratch.Count; i++)
         {
-            _waterfall.Push(_frameScratch[i]);
             lastDetection = _detection.Process(_frameScratch[i]);
+            var frameMarkers = BuildActiveMarkers(lastDetection);
+            _waterfall.Push(_frameScratch[i], frameMarkers);
         }
 
         _latestSpectrum = _frameScratch[^1];
-        _spectrum.Render(_latestSpectrum);
+        _latestMarkers = lastDetection is null
+            ? Array.Empty<InterfererMarker>()
+            : BuildActiveMarkers(lastDetection);
+        _spectrum.Render(_latestSpectrum, _latestMarkers);
         SpectrumImage.Source = _spectrum.Source;
         WaterfallImage.Source = _waterfall.Source;
 
@@ -1209,6 +1216,22 @@ public partial class MainWindow : Window
             UpdateDetectionsUi(lastDetection);
             ConsiderLogging(lastDetection);
         }
+    }
+
+    private static IReadOnlyList<InterfererMarker> BuildActiveMarkers(DetectionResult result)
+    {
+        var list = new List<InterfererMarker>();
+        foreach (var track in result.Tracks)
+        {
+            if (!track.IsActive)
+            {
+                continue;
+            }
+
+            list.Add(new InterfererMarker(track.TrackId, track.FrequencyHz));
+        }
+
+        return list;
     }
 
     private void ConsiderLogging(DetectionResult result)

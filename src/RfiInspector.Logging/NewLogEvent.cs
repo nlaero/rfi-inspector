@@ -1,0 +1,35 @@
+namespace RfiInspector.Logging;
+
+/// <summary>
+/// Input payload for inserting an event + its detections.
+/// </summary>
+public sealed class NewLogEvent
+{
+    public DateTimeOffset Utc { get; init; } = DateTimeOffset.UtcNow;
+
+    public long RadioHz { get; init; }
+
+    public string Mode { get; init; } = "UNK";
+
+    public int InterfererCount { get; init; }
+
+    public string? Notes { get; init; }
+
+    public IReadOnlyList<NewLogDetection> Detections { get; init; } = Array.Empty<NewLogDetection>();
+}
+
+/// <summary>
+/// Detection row to insert with a new event.
+/// </summary>
+public sealed class NewLogDetection
+{
+    public double AudioHz { get; init; }
+
+    public float SnrDb { get; init; }
+
+    public string Classification { get; init; } = "Unknown";
+
+    public int DurationMs { get; init; }
+
+    public int TrackId { get; init; }
+}

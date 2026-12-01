@@ -1,0 +1,16 @@
+namespace RfiInspector.Cat;
+
+/// <summary>
+/// Selectable radio-frequency source for stamping logged events.
+/// </summary>
+public enum FrequencySourceKind
+{
+    /// <summary>Hamlib <c>rigctld</c> over TCP (any CAT-capable radio).</summary>
+    Hamlib = 0,
+
+    /// <summary>Ham Radio Deluxe 3rd-party serial (Kenwood-style CAT echo).</summary>
+    Hrd = 1,
+
+    /// <summary>Operator-entered MHz + mode fallback.</summary>
+    Manual = 2,
+}

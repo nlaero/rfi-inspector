@@ -9,6 +9,7 @@ public sealed class DetectionEngine
     private readonly ClassificationConfig _classificationConfig;
     private readonly NoiseFloorEstimator _noiseFloor;
     private readonly PeakTracker _tracker;
+    private readonly SourceTracker _sources;
     private readonly ClassificationFeatureExtractor _features;
     private readonly ISignalClassifier _classifier;
     private float[]? _floorScratch;
@@ -22,6 +23,7 @@ public sealed class DetectionEngine
         _classificationConfig = classificationConfig ?? new ClassificationConfig();
         _noiseFloor = new NoiseFloorEstimator(_config);
         _tracker = new PeakTracker(_config);
+        _sources = new SourceTracker(_config);
         _features = new ClassificationFeatureExtractor(_classificationConfig, _config);
         _classifier = classifier ?? new RuleBasedSignalClassifier(_classificationConfig);
     }
@@ -36,12 +38,13 @@ public sealed class DetectionEngine
     {
         _noiseFloor.Reset();
         _tracker.Reset();
+        _sources.Reset();
         _features.Reset();
         _floorScratch = null;
     }
 
     /// <summary>
-    /// Runs detection and classification on one spectrum frame.
+    /// Runs detection, classification, and durable source-key assignment on one spectrum frame.
     /// </summary>
     public DetectionResult Process(SpectrumFrame frame)
     {
@@ -60,12 +63,13 @@ public sealed class DetectionEngine
 
         var tracks = _tracker.Update(peaks, frame.Utc);
         var classified = ClassifyTracks(tracks, peaks, frame, _floorScratch!);
-        int interferers = InterfererClusterer.Count(classified, _config);
+        var sourced = _sources.Assign(classified);
+        int interferers = InterfererClusterer.Count(sourced, _config);
 
         var floorCopy = new float[_floorScratch!.Length];
         Array.Copy(_floorScratch, floorCopy, _floorScratch.Length);
 
-        return new DetectionResult(peaks, classified, interferers, floorCopy, frame.Utc);
+        return new DetectionResult(peaks, sourced, interferers, floorCopy, frame.Utc);
     }
 
     private List<SignalTrack> ClassifyTracks(

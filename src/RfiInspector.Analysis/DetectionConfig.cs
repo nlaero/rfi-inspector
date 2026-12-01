@@ -15,6 +15,9 @@ public sealed class DetectionConfig
     public const double DefaultMinDetectHz = 50.0;
     public const double DefaultMaxDetectHz = 3000.0;
     public const int DefaultRecentTrackKeepFrames = 90;
+    public const double DefaultSourceBinHz = SourceIdentity.DefaultBinHz;
+    public const double DefaultSourceMatchToleranceHz = SourceIdentity.DefaultMatchToleranceHz;
+    public const double DefaultSourceLeaveToleranceHz = SourceIdentity.DefaultLeaveToleranceHz;
 
     public DetectionConfig(
         float noiseFloorPercentile = DefaultNoiseFloorPercentile,
@@ -26,7 +29,10 @@ public sealed class DetectionConfig
         float signatureSnrToleranceDb = DefaultSignatureSnrToleranceDb,
         double minDetectHz = DefaultMinDetectHz,
         double maxDetectHz = DefaultMaxDetectHz,
-        int recentTrackKeepFrames = DefaultRecentTrackKeepFrames)
+        int recentTrackKeepFrames = DefaultRecentTrackKeepFrames,
+        double sourceBinHz = DefaultSourceBinHz,
+        double sourceMatchToleranceHz = DefaultSourceMatchToleranceHz,
+        double sourceLeaveToleranceHz = DefaultSourceLeaveToleranceHz)
     {
         if (noiseFloorPercentile is < 0f or > 100f)
         {
@@ -63,6 +69,21 @@ public sealed class DetectionConfig
             throw new ArgumentOutOfRangeException(nameof(recentTrackKeepFrames));
         }
 
+        if (sourceBinHz <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceBinHz));
+        }
+
+        if (sourceMatchToleranceHz <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceMatchToleranceHz));
+        }
+
+        if (sourceLeaveToleranceHz < sourceMatchToleranceHz)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceLeaveToleranceHz));
+        }
+
         NoiseFloorPercentile = noiseFloorPercentile;
         NoiseFloorHistoryFrames = noiseFloorHistoryFrames;
         SnrThresholdDb = snrThresholdDb;
@@ -73,6 +94,9 @@ public sealed class DetectionConfig
         MinDetectHz = minDetectHz;
         MaxDetectHz = maxDetectHz;
         RecentTrackKeepFrames = recentTrackKeepFrames;
+        SourceBinHz = sourceBinHz;
+        SourceMatchToleranceHz = sourceMatchToleranceHz;
+        SourceLeaveToleranceHz = sourceLeaveToleranceHz;
     }
 
     /// <summary>Percentile (0–100) taken across bins each frame for the broadband noise floor.</summary>
@@ -104,4 +128,13 @@ public sealed class DetectionConfig
 
     /// <summary>How long (in frames) to retain ended tracks in the “recent” list.</summary>
     public int RecentTrackKeepFrames { get; }
+
+    /// <summary>Audio-Hz bin width for durable <c>source_key</c> assignment.</summary>
+    public double SourceBinHz { get; }
+
+    /// <summary>Max Hz distance to attach a track to an existing source centroid.</summary>
+    public double SourceMatchToleranceHz { get; }
+
+    /// <summary>Hysteresis: stay on a source until farther than this from its centroid.</summary>
+    public double SourceLeaveToleranceHz { get; }
 }

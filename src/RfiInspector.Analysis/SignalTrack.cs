@@ -17,7 +17,10 @@ public sealed class SignalTrack
         int hitCount,
         int livedFrames,
         ClassificationResult classification = default,
-        float envelopeVariationDb = 0f)
+        float envelopeVariationDb = 0f,
+        int sourceKey = 0,
+        int? familyId = null,
+        string? familyHint = null)
     {
         TrackId = trackId;
         FrequencyHz = frequencyHz;
@@ -31,6 +34,9 @@ public sealed class SignalTrack
         LivedFrames = livedFrames;
         Classification = classification;
         EnvelopeVariationDb = Math.Max(0f, envelopeVariationDb);
+        SourceKey = sourceKey;
+        FamilyId = familyId;
+        FamilyHint = familyHint;
     }
 
     public int TrackId { get; }
@@ -64,6 +70,18 @@ public sealed class SignalTrack
     /// <summary>Peak-to-peak SNR swing observed while tracking (dB).</summary>
     public float EnvelopeVariationDb { get; }
 
+    /// <summary>
+    /// Durable source identity from audio-offset clustering (stable across <see cref="TrackId"/> churn).
+    /// Typically the ~15 Hz bin center in Hz.
+    /// </summary>
+    public int SourceKey { get; }
+
+    /// <summary>Optional display-only harmonic family id (null when ungrouped).</summary>
+    public int? FamilyId { get; }
+
+    /// <summary>Optional display-only harmonic family hint text.</summary>
+    public string? FamilyHint { get; }
+
     /// <summary>Returns a copy of this track with an updated classification.</summary>
     public SignalTrack WithClassification(ClassificationResult classification) =>
         new(
@@ -78,5 +96,30 @@ public sealed class SignalTrack
             HitCount,
             LivedFrames,
             classification,
-            EnvelopeVariationDb);
+            EnvelopeVariationDb,
+            SourceKey,
+            FamilyId,
+            FamilyHint);
+
+    /// <summary>Returns a copy with durable source identity / optional family hint.</summary>
+    public SignalTrack WithSourceIdentity(
+        int sourceKey,
+        int? familyId = null,
+        string? familyHint = null) =>
+        new(
+            TrackId,
+            FrequencyHz,
+            SnrDb,
+            Duration,
+            Intermittency,
+            IsActive,
+            FirstSeenUtc,
+            LastSeenUtc,
+            HitCount,
+            LivedFrames,
+            Classification,
+            EnvelopeVariationDb,
+            sourceKey,
+            familyId,
+            familyHint);
 }

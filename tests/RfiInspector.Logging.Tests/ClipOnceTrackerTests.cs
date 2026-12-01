@@ -12,6 +12,7 @@ public sealed class ClipOnceTrackerTests
         var d = new NewLogDetection
         {
             TrackId = 1,
+            SourceKey = 800,
             AudioHz = 800,
             SnrDb = 15,
             Classification = "SteadyCarrier",
@@ -23,12 +24,38 @@ public sealed class ClipOnceTrackerTests
     }
 
     [Fact]
+    public void NeedingClip_TrackIdChurn_SameSource_DoesNotReclip()
+    {
+        var tracker = new ClipOnceTracker();
+        var d1 = new NewLogDetection
+        {
+            TrackId = 1,
+            SourceKey = 1470,
+            AudioHz = 1470,
+            SnrDb = 15,
+            Classification = "PowerLineBuzz",
+        };
+        tracker.MarkClipped(d1);
+
+        var d2 = new NewLogDetection
+        {
+            TrackId = 99,
+            SourceKey = 1470,
+            AudioHz = 1472,
+            SnrDb = 15,
+            Classification = "PowerLineBuzz",
+        };
+        Assert.Empty(tracker.NeedingClip([d2]));
+    }
+
+    [Fact]
     public void NeedingClip_OnMeaningfulChange_NeedsNewClip()
     {
         var tracker = new ClipOnceTracker();
         var d1 = new NewLogDetection
         {
             TrackId = 1,
+            SourceKey = 800,
             AudioHz = 800,
             SnrDb = 15,
             Classification = "SteadyCarrier",
@@ -38,6 +65,7 @@ public sealed class ClipOnceTrackerTests
         var d2 = new NewLogDetection
         {
             TrackId = 1,
+            SourceKey = 800,
             AudioHz = 900,
             SnrDb = 15,
             Classification = "SteadyCarrier",
@@ -52,6 +80,7 @@ public sealed class ClipOnceTrackerTests
         var d = new NewLogDetection
         {
             TrackId = 1,
+            SourceKey = 800,
             AudioHz = 800,
             SnrDb = 15,
             Classification = "SteadyCarrier",

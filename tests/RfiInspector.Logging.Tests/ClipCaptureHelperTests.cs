@@ -58,14 +58,14 @@ public sealed class ClipCaptureHelperTests
     }
 
     [Fact]
-    public void BuildClipFilePath_WithTrackId_EncodesTrack()
+    public void BuildClipFilePath_WithSourceKey_EncodesSource()
     {
         string path = ClipCaptureHelper.BuildClipFilePath(
             "/tmp/clips",
             eventId: 7,
-            trackId: 3,
+            sourceKey: 1470,
             DateTimeOffset.Parse("2026-11-30T18:00:00Z"));
-        Assert.Contains("event-7-track-3-", path, StringComparison.Ordinal);
+        Assert.Contains("event-7-src-1470-", path, StringComparison.Ordinal);
     }
 
     [Fact]

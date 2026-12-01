@@ -53,16 +53,16 @@ public static class ClipCaptureHelper
     }
 
     public static string BuildClipFilePath(string directory, long eventId, DateTimeOffset utc) =>
-        BuildClipFilePath(directory, eventId, trackId: null, utc);
+        BuildClipFilePath(directory, eventId, sourceKey: null, utc);
 
     /// <summary>
-    /// Builds a unique WAV path. When <paramref name="trackId"/> is set, the name encodes
-    /// the per-interferer track so multiple clips can share one event.
+    /// Builds a unique WAV path. When <paramref name="sourceKey"/> is set, the name encodes
+    /// the durable source so multiple clips can share one event without track-id churn.
     /// </summary>
     public static string BuildClipFilePath(
         string directory,
         long eventId,
-        int? trackId,
+        int? sourceKey,
         DateTimeOffset utc)
     {
         if (string.IsNullOrWhiteSpace(directory))
@@ -71,8 +71,8 @@ public static class ClipCaptureHelper
         }
 
         string stamp = utc.ToUniversalTime().ToString("yyyyMMdd-HHmmss");
-        string name = trackId is int tid
-            ? $"event-{eventId}-track-{tid}-{stamp}.wav"
+        string name = sourceKey is int sk
+            ? $"event-{eventId}-src-{sk}-{stamp}.wav"
             : $"event-{eventId}-{stamp}.wav";
         return Path.Combine(Path.GetFullPath(directory), name);
     }

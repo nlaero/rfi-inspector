@@ -176,7 +176,7 @@ public sealed class WaterfallDisplay
             int x = (int)Math.Round(xNorm * (_width - 1));
             x = Math.Clamp(x, 0, _width - 1);
 
-            var (r, g, b) = TrackColorPalette.ColorForTrack(marker.TrackId);
+            var (r, g, b) = TrackColorPalette.ColorForSource(marker.SourceKey);
 
             // Full-height dashed guide (every 4th row) — readable without washing out heat.
             for (int y = topTick; y < _height; y += 4)

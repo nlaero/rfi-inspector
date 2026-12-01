@@ -1,3 +1,4 @@
+using System.IO;
 using RfiInspector.Logging;
 
 namespace RfiInspector;
@@ -26,7 +27,8 @@ public sealed class LogListItem
         get
         {
             int n = Event.Detections?.Count ?? 0;
-            return $"Interferers {Event.InterfererCount} · {n} det.";
+            string clip = string.IsNullOrWhiteSpace(Event.ClipPath) ? string.Empty : " · clip";
+            return $"Interferers {Event.InterfererCount} · {n} det.{clip}";
         }
     }
 
@@ -34,17 +36,28 @@ public sealed class LogListItem
     {
         get
         {
+            string dets;
             if (Event.Detections is null || Event.Detections.Count == 0)
             {
-                return Event.Notes ?? string.Empty;
+                dets = Event.Notes ?? string.Empty;
+            }
+            else
+            {
+                dets = string.Join(
+                    ", ",
+                    Event.Detections
+                        .OrderByDescending(d => d.SnrDb)
+                        .Take(3)
+                        .Select(d => $"{d.AudioHz:0}Hz {d.Classification} {d.SnrDb:0.0}dB"));
             }
 
-            return string.Join(
-                ", ",
-                Event.Detections
-                    .OrderByDescending(d => d.SnrDb)
-                    .Take(3)
-                    .Select(d => $"{d.AudioHz:0}Hz {d.Classification} {d.SnrDb:0.0}dB"));
+            if (string.IsNullOrWhiteSpace(Event.ClipPath))
+            {
+                return dets;
+            }
+
+            string file = Path.GetFileName(Event.ClipPath);
+            return string.IsNullOrEmpty(dets) ? $"WAV: {file}" : $"{dets} · WAV: {file}";
         }
     }
 }

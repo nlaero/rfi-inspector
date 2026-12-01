@@ -18,6 +18,7 @@ public sealed class CsvEventExporterTests
                 Mode = "USB",
                 InterfererCount = 1,
                 Notes = "hello,world",
+                ClipPath = @"C:\clips\event-1.wav",
                 Detections =
                 [
                     new LogDetection
@@ -40,6 +41,8 @@ public sealed class CsvEventExporterTests
         Assert.Contains("\"hello,world\"", csv, StringComparison.Ordinal);
         Assert.Contains("SteadyCarrier", csv, StringComparison.Ordinal);
         Assert.Contains("800.5", csv, StringComparison.Ordinal);
+        Assert.Contains("clip_path", csv, StringComparison.Ordinal);
+        Assert.Contains("event-1.wav", csv, StringComparison.Ordinal);
     }
 
     [Fact]

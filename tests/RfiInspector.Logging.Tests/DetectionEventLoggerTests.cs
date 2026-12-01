@@ -88,6 +88,10 @@ public sealed class DetectionEventLoggerTests
             return _next++;
         }
 
+        public void UpdateEventClipPath(long eventId, string clipPath)
+        {
+        }
+
         public IReadOnlyList<LogEvent> GetRecentEvents(int limit = 100) => Array.Empty<LogEvent>();
 
         public IReadOnlyList<LogEvent> GetEventsBetween(DateTimeOffset fromUtc, DateTimeOffset toUtcInclusive) =>

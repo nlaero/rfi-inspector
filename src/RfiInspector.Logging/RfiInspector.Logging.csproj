@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>RfiInspector.Logging</RootNamespace>
-    <Description>SQLite event store, debounced logging, and CSV export.</Description>
+    <Description>SQLite event store, user settings JSON, audio clips, debounced logging, and CSV export.</Description>
   </PropertyGroup>
 
   <ItemGroup>

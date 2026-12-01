@@ -4,20 +4,15 @@ Windows desktop app that monitors ham radio audio (direct or via HRD / Virtual A
 
 **Windows only.** This is a .NET 8 WPF application using WASAPI shared-mode capture (NAudio). It will not run on Linux or macOS.
 
-## Milestone 5 (current)
+## Milestone 6 (current)
 
-Frequency sources + persistent logging:
+Polish on top of CAT + SQLite logging:
 
-- **Hamlib** — TCP client to `rigctld` (default `127.0.0.1:4532`); polls frequency + mode for any CAT radio Hamlib supports
-- **HRD** — reads Kenwood-style CAT from Ham Radio Deluxe’s 3rd-party serial port (Nathan’s day-to-day setup)
-- **Manual** — MHz entry + mode dropdown fallback
-- UI source picker with live connected / frequency / mode status
-- **SQLite** event store (`events`, `detections`, `user_labels` stub) with debounced writes while detections/interferers are active
-- Log viewer + CSV export of events+detections
+- **Settings persistence** — JSON at `%LocalAppData%\RfiInspector\settings.json` restores selected capture device, frequency source (Hamlib/HRD/Manual) + related fields, SNR threshold, window size/position, and manual MHz/mode
+- **Optional audio clips** — when enabled, a few seconds of recent audio are written as WAV under `%LocalAppData%\RfiInspector\clips\` (or a configured folder) for interference-class detections (carrier / buzz / broadband / impulse / unknown by default). Clip path is stored on the event and shown in the log / CSV
+- Spectrum, waterfall, detection, classification, Hamlib/HRD/Manual CAT, and SQLite event logging from earlier milestones remain
 
-Spectrum, waterfall, detection, and rule-based classification from earlier milestones remain.
-
-Default passband view is **0–3000 Hz** (typical SSB IF). Later milestones add optional audio clips, settings persistence, and installer/updates.
+Next up: Windows installer + GitHub Releases auto-update (Milestone 7).
 
 ## Requirements
 
@@ -88,11 +83,13 @@ If you prefer to isolate or fan-out audio:
 
 Shared mode keeps latency modest while allowing multiple listeners. Capture requests ~20 ms WASAPI latency; the OS may round to the device period. Mono samples are enqueued into a ring buffer from the capture callback (non-blocking); STFT runs on the UI timer so the WASAPI thread is never blocked by FFT work.
 
-## Event log
+## Event log & clips
 
 - Database default path: `%LocalAppData%\RfiInspector\events.db`
+- Settings: `%LocalAppData%\RfiInspector\settings.json`
 - Rows are written when active detections/interferers are present, debounced (~5 s, sooner on meaningful change) so the UI timer does not spam SQLite
-- **Event log** panel lists recent rows; **Export CSV** writes events+detections (flat, one row per detection)
+- **Save interference audio clips** checkbox enables short WAV snippets for configured classes (defaults: SteadyCarrier, PowerLineBuzz, BroadbandNoise, ImpulseSpike, Unknown). Clips are throttled (~15 s) and linked via `events.clip_path`
+- **Event log** panel lists recent rows (shows a clip marker when present); **Export CSV** writes events+detections including `clip_path`
 
 ## Solution layout
 
@@ -102,7 +99,7 @@ src/RfiInspector/              # WPF app (spectrum, waterfall, detections, CAT U
 src/RfiInspector.Audio/        # WASAPI capture + device enumeration (NAudio)
 src/RfiInspector.Analysis/     # STFT, detection, rule-based classification (ISignalClassifier)
 src/RfiInspector.Cat/          # Hamlib TCP, HRD serial, manual frequency sources
-src/RfiInspector.Logging/      # SQLite event store, debounce logger, CSV export
+src/RfiInspector.Logging/      # SQLite event store, settings JSON, clip buffer/WAV, CSV export
 tests/RfiInspector.Analysis.Tests/
 tests/RfiInspector.Cat.Tests/
 tests/RfiInspector.Logging.Tests/

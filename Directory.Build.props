@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Default app/package version. Release CI overrides via -p:Version= from the git tag. -->
-    <Version>0.8.6</Version>
+    <Version>0.8.7</Version>
     <Authors>Nathan Laero</Authors>
     <Company>Nathan Laero</Company>
     <Product>RFI Inspector</Product>

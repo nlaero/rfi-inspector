@@ -141,9 +141,10 @@ public partial class MainWindow : Window
         RefreshDevices();
         RefreshLogUi(force: true);
         UpdateSettingsStatusText();
-        SetIdleUi("Select a capture device, then Start monitoring.");
+        SetIdleUi("Configure capture under Settings if needed, then Start monitoring.");
         PassbandText.Text = $"View: 0–{StftConfig.DefaultViewMaxHz:0} Hz";
         UpdateSnrThresholdLabel();
+        UpdateCompactStatus();
         ClearDetectionsUi();
         _frequency.Start();
         ApplyFrequencyReading(_frequency.Latest);
@@ -442,6 +443,7 @@ public partial class MainWindow : Window
             _preferredDeviceId = device.Id;
             _settings.SelectedDeviceId = device.Id;
             PersistSettings();
+            UpdateCompactStatus();
         }
     }
 
@@ -640,16 +642,45 @@ public partial class MainWindow : Window
 
     private void UpdateSettingsStatusText()
     {
-        if (SettingsStatusText is null)
+        string clipDir = UserSettingsStore.ResolveClipDirectory(_settings);
+        string clips = _settings.SaveAudioClips
+            ? $"clips on → {clipDir}"
+            : "clips off";
+
+        if (SettingsPathBox is not null)
+        {
+            SettingsPathBox.Text = _settingsStore.SettingsPath;
+        }
+
+        if (ClipsPathBox is not null)
+        {
+            ClipsPathBox.Text = clipDir;
+        }
+
+        if (SettingsStatusText is not null)
+        {
+            SettingsStatusText.Text = $"Persisted · {clips}";
+            SettingsStatusText.ToolTip = $"{_settingsStore.SettingsPath} · {clips}";
+        }
+    }
+
+    private void UpdateCompactStatus()
+    {
+        if (CompactStatusText is null)
         {
             return;
         }
 
-        string clips = _settings.SaveAudioClips
-            ? $"clips on → {UserSettingsStore.ResolveClipDirectory(_settings)}"
-            : "clips off";
-        SettingsStatusText.Text = $"Settings: {_settingsStore.SettingsPath} · {clips}";
-        SettingsStatusText.ToolTip = SettingsStatusText.Text;
+        var reading = _latestCat ?? _frequency.Latest;
+        string link = reading.IsConnected ? "Connected" : "Disconnected";
+        string device = DeviceCombo.SelectedItem is CaptureDeviceInfo d
+            ? d.FriendlyName
+            : (_preferredDeviceId is not null ? "device set" : "no device");
+        CompactStatusText.Text =
+            $"{link} · {reading.FrequencyDisplay} {reading.Mode} · {device}";
+        CompactStatusText.ToolTip = reading.StatusMessage is { Length: > 0 } msg
+            ? $"{CompactStatusText.Text}\n{msg}"
+            : CompactStatusText.Text;
     }
 
     private void OnFrequencyReadingChanged(object? sender, FrequencyReading reading)
@@ -670,13 +701,15 @@ public partial class MainWindow : Window
         {
             CatStatusText.ToolTip = CatStatusText.Text;
         }
+
+        UpdateCompactStatus();
     }
 
     private void StartButton_OnClick(object sender, RoutedEventArgs e)
     {
         if (DeviceCombo.SelectedItem is not CaptureDeviceInfo device)
         {
-            SetIdleUi("Choose a capture device first.");
+            SetIdleUi("Choose a capture device under Settings first.");
             return;
         }
 
@@ -1021,6 +1054,8 @@ public partial class MainWindow : Window
             PersistSettings();
         }
 
+        UpdateCompactStatus();
+
         if (!_capture.IsMonitoring)
         {
             string hint = preferStationAudio && selected is not null
@@ -1030,7 +1065,7 @@ public partial class MainWindow : Window
                     && selected is not null
                     && (CaptureDevicePreference.LooksLikeBuiltInMic(selected.FriendlyName)
                         || CaptureDevicePreference.LooksLikeHeadset(selected.FriendlyName))
-                    ? " · pick Microphone (USB Audio Device) / CODEC or CABLE (not Realtek Array or headset)"
+                    ? " · Settings: pick Microphone (USB Audio Device) / CODEC or CABLE (not Realtek Array or headset)"
                     : string.Empty;
             SetIdleUi($"{devices.Count} capture device(s) available{hint}.");
         }

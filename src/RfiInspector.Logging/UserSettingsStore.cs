@@ -174,14 +174,14 @@ public sealed class UserSettingsStore
             s.HamlibPort = 4532;
         }
 
-        if (string.IsNullOrWhiteSpace(s.HrdPortName))
+        if (string.IsNullOrWhiteSpace(s.HrdHost))
         {
-            s.HrdPortName = "COM3";
+            s.HrdHost = "127.0.0.1";
         }
 
-        if (s.HrdBaudRate <= 0)
+        if (s.HrdPort is <= 0 or >= 65536)
         {
-            s.HrdBaudRate = 9600;
+            s.HrdPort = 7809;
         }
 
         if (s.ManualFrequencyMhz <= 0)

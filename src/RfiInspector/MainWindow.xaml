@@ -244,27 +244,27 @@
                          KeyDown="CatSetting_OnKeyDown"/>
               </StackPanel>
 
-              <!-- HRD settings -->
+              <!-- Ham Radio Deluxe settings -->
               <StackPanel x:Name="HrdSettingsPanel"
                           Grid.Row="1"
                           Orientation="Horizontal"
                           Margin="0,0,0,6"
                           Visibility="Collapsed">
-                <TextBlock Text="COM port" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="Host" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="HrdHostBox"
+                         Width="140"
+                         Text="127.0.0.1"
+                         Padding="4,2"
+                         LostFocus="HrdSettings_OnChanged"
+                         KeyDown="CatSetting_OnKeyDown"/>
+                <TextBlock Text="Port" VerticalAlignment="Center" Margin="16,0,8,0"/>
                 <TextBox x:Name="HrdPortBox"
-                         Width="100"
-                         Text="COM3"
-                         Padding="4,2"
-                         LostFocus="HrdSettings_OnChanged"
-                         KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Baud" VerticalAlignment="Center" Margin="16,0,8,0"/>
-                <TextBox x:Name="HrdBaudBox"
                          Width="72"
-                         Text="9600"
+                         Text="7809"
                          Padding="4,2"
                          LostFocus="HrdSettings_OnChanged"
                          KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Enable HRD 3rd-party serial; see README"
+                <TextBlock Text="Ham Radio Deluxe Rig Control TCP (default 7809)"
                            VerticalAlignment="Center"
                            Margin="16,0,0,0"
                            Foreground="{StaticResource MutedBrush}"

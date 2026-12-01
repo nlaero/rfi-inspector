@@ -108,8 +108,8 @@ public partial class MainWindow : Window
         {
             HamlibHost = s.HamlibHost,
             HamlibPort = s.HamlibPort,
-            HrdPortName = s.HrdPortName,
-            HrdBaudRate = s.HrdBaudRate,
+            HrdHost = s.HrdHost,
+            HrdPort = s.HrdPort,
             ManualFrequencyMhz = s.ManualFrequencyMhz,
             ManualMode = RadioMode.Normalize(s.ManualMode),
         };
@@ -329,10 +329,10 @@ public partial class MainWindow : Window
         try
         {
             FrequencySourceCombo.Items.Clear();
-            FrequencySourceCombo.Items.Add(FrequencySourceKind.Hamlib);
-            FrequencySourceCombo.Items.Add(FrequencySourceKind.Hrd);
-            FrequencySourceCombo.Items.Add(FrequencySourceKind.Manual);
-            FrequencySourceCombo.SelectedItem = _frequency.Settings.ActiveSource;
+            FrequencySourceCombo.Items.Add(new FrequencySourceChoice(FrequencySourceKind.Hamlib));
+            FrequencySourceCombo.Items.Add(new FrequencySourceChoice(FrequencySourceKind.Hrd));
+            FrequencySourceCombo.Items.Add(new FrequencySourceChoice(FrequencySourceKind.Manual));
+            SelectFrequencySource(_frequency.Settings.ActiveSource);
 
             ManualModeCombo.Items.Clear();
             foreach (var mode in RadioMode.CommonModes)
@@ -343,8 +343,8 @@ public partial class MainWindow : Window
             ManualModeCombo.SelectedItem = RadioMode.Normalize(_frequency.Settings.ManualMode);
             HamlibHostBox.Text = _frequency.Settings.HamlibHost;
             HamlibPortBox.Text = _frequency.Settings.HamlibPort.ToString(CultureInfo.InvariantCulture);
-            HrdPortBox.Text = _frequency.Settings.HrdPortName;
-            HrdBaudBox.Text = _frequency.Settings.HrdBaudRate.ToString(CultureInfo.InvariantCulture);
+            HrdHostBox.Text = _frequency.Settings.HrdHost;
+            HrdPortBox.Text = _frequency.Settings.HrdPort.ToString(CultureInfo.InvariantCulture);
             ManualMhzBox.Text = _frequency.Settings.ManualFrequencyMhz.ToString("0.000", CultureInfo.InvariantCulture);
             UpdateSourcePanels();
         }
@@ -425,7 +425,7 @@ public partial class MainWindow : Window
 
     private void FrequencySourceCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_catUiSync || FrequencySourceCombo.SelectedItem is not FrequencySourceKind kind)
+        if (_catUiSync || !TryGetSelectedFrequencySource(out var kind))
         {
             return;
         }
@@ -434,6 +434,32 @@ public partial class MainWindow : Window
         UpdateSourcePanels();
         ApplyCatSettingsFromUi();
         PersistSettings();
+    }
+
+    private void SelectFrequencySource(FrequencySourceKind kind)
+    {
+        foreach (var item in FrequencySourceCombo.Items)
+        {
+            if (item is FrequencySourceChoice choice && choice.Kind == kind)
+            {
+                FrequencySourceCombo.SelectedItem = choice;
+                return;
+            }
+        }
+
+        FrequencySourceCombo.SelectedIndex = FrequencySourceCombo.Items.Count > 0 ? 0 : -1;
+    }
+
+    private bool TryGetSelectedFrequencySource(out FrequencySourceKind kind)
+    {
+        if (FrequencySourceCombo.SelectedItem is FrequencySourceChoice choice)
+        {
+            kind = choice.Kind;
+            return true;
+        }
+
+        kind = FrequencySourceKind.Manual;
+        return false;
     }
 
     private void ManualModeCombo_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -477,8 +503,8 @@ public partial class MainWindow : Window
 
     private void UpdateSourcePanels()
     {
-        var kind = FrequencySourceCombo.SelectedItem is FrequencySourceKind k
-            ? k
+        var kind = TryGetSelectedFrequencySource(out var selected)
+            ? selected
             : FrequencySourceKind.Manual;
         HamlibSettingsPanel.Visibility = kind == FrequencySourceKind.Hamlib ? Visibility.Visible : Visibility.Collapsed;
         HrdSettingsPanel.Visibility = kind == FrequencySourceKind.Hrd ? Visibility.Visible : Visibility.Collapsed;
@@ -500,11 +526,11 @@ public partial class MainWindow : Window
             s.HamlibPort = port;
         }
 
-        s.HrdPortName = string.IsNullOrWhiteSpace(HrdPortBox.Text) ? "COM3" : HrdPortBox.Text.Trim();
-        if (int.TryParse(HrdBaudBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int baud)
-            && baud > 0)
+        s.HrdHost = string.IsNullOrWhiteSpace(HrdHostBox.Text) ? "127.0.0.1" : HrdHostBox.Text.Trim();
+        if (int.TryParse(HrdPortBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int hrdPort)
+            && hrdPort is > 0 and < 65536)
         {
-            s.HrdBaudRate = baud;
+            s.HrdPort = hrdPort;
         }
 
         if (double.TryParse(ManualMhzBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double mhz)
@@ -518,7 +544,7 @@ public partial class MainWindow : Window
             s.ManualMode = RadioMode.Normalize(mode);
         }
 
-        if (FrequencySourceCombo.SelectedItem is FrequencySourceKind kind)
+        if (TryGetSelectedFrequencySource(out var kind))
         {
             s.ActiveSource = kind;
         }
@@ -531,8 +557,8 @@ public partial class MainWindow : Window
         _settings.FrequencySource = s.ActiveSource.ToString();
         _settings.HamlibHost = s.HamlibHost;
         _settings.HamlibPort = s.HamlibPort;
-        _settings.HrdPortName = s.HrdPortName;
-        _settings.HrdBaudRate = s.HrdBaudRate;
+        _settings.HrdHost = s.HrdHost;
+        _settings.HrdPort = s.HrdPort;
         _settings.ManualFrequencyMhz = s.ManualFrequencyMhz;
         _settings.ManualMode = s.ManualMode;
     }
@@ -582,10 +608,14 @@ public partial class MainWindow : Window
     {
         _latestCat = reading;
         string link = reading.IsConnected ? "Connected" : "Disconnected";
-        CatStatusText.Text = $"{link} · {reading.FrequencyDisplay} {reading.Mode} · {reading.Source}";
+        CatStatusText.Text = $"{link} · {reading.FrequencyDisplay} {reading.Mode} · {reading.Source.DisplayName()}";
         if (!string.IsNullOrWhiteSpace(reading.StatusMessage))
         {
             CatStatusText.ToolTip = reading.StatusMessage;
+        }
+        else
+        {
+            CatStatusText.ToolTip = CatStatusText.Text;
         }
     }
 

@@ -1,6 +1,6 @@
 # RFI Inspector
 
-Windows desktop app that monitors ham radio audio (direct or via HRD / Virtual Audio Cable), detects and classifies RF interference, and logs events with radio frequency and mode.
+Windows desktop app that monitors ham radio audio (direct or via Ham Radio Deluxe / Virtual Audio Cable), detects and classifies RF interference, and logs events with radio frequency and mode.
 
 **Windows only.** This is a .NET 8 WPF application using WASAPI shared-mode capture (NAudio). It will not run on Linux or macOS.
 
@@ -13,7 +13,7 @@ Windows distribution and auto-update:
 - **In-app updates** — checks GitHub Releases on launch and via **Check for updates**; Velopack downloads and applies when running from an installed build
 - App version is embedded from `Directory.Build.props` / release tags for comparison
 
-Earlier milestones: WASAPI capture, spectrum/waterfall, detection, classification, Hamlib/HRD/Manual CAT, SQLite logging, settings persistence, optional interference clips.
+Earlier milestones: WASAPI capture, spectrum/waterfall, detection, classification, Hamlib / Ham Radio Deluxe / Manual CAT, SQLite logging, settings persistence, optional interference clips.
 
 ## Download & install
 
@@ -43,8 +43,8 @@ The **Release** workflow on `windows-latest` builds, tests, publishes self-conta
 ## Requirements
 
 - Windows 10/11 (x64)
-- A WASAPI capture endpoint (sound card input, HRD’s capture device, or a Virtual Audio Cable)
-- Optional: [Hamlib](https://hamlib.github.io/) `rigctld` for CAT, and/or Ham Radio Deluxe with 3rd-party serial enabled
+- A WASAPI capture endpoint (sound card input, Ham Radio Deluxe’s capture device, or a Virtual Audio Cable)
+- Optional: [Hamlib](https://hamlib.github.io/) `rigctld` for CAT, and/or Ham Radio Deluxe Rig Control (TCP IP Server on port 7809)
 - **End users:** .NET runtime is bundled in the installer (self-contained publish)
 - **Developers:** [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 
@@ -82,28 +82,27 @@ CI builds/tests/publishes/packs on `windows-latest` (see `.github/workflows/buil
 2. In RFI Inspector, choose **Hamlib**, set host/port (defaults `127.0.0.1` / `4532`).
 3. Status should show **Connected** with dial frequency and mode. Logged events stamp the last-known Hz + mode.
 
-### HRD 3rd-party serial (recommended for Nathan’s station)
+### Ham Radio Deluxe (recommended for Nathan’s station)
 
-RFI Inspector does **not** use HRD DDE in v1. Use HRD’s 3rd-party / virtual serial CAT echo instead:
+RFI Inspector talks to **Ham Radio Deluxe Rig Control** over its stock TCP IP Server (default `127.0.0.1:7809`) — the same path companion modules and apps like WSJT-X use. No virtual COM ports and no Ham Radio Deluxe settings changes are required when Rig Control is already connected to the radio.
 
-1. In Ham Radio Deluxe, open **Tools → Program Options** (wording varies by version) and enable **3rd Party Software** / serial CAT output.
-2. Pick a COM port and baud (often 9600). If you use a null-modem / virtual pair (e.g. com0com), note the port HRD writes to and the peer port other apps read.
-3. In RFI Inspector, choose **HRD**, enter that readable COM port and baud.
-4. Confirm status shows frequency. The client polls with `FA;` / `IF;` and parses Kenwood-style replies.
+1. Leave Ham Radio Deluxe Rig Control running and connected to the radio (as in normal station use).
+2. In RFI Inspector, choose **Ham Radio Deluxe**. Host/port default to `127.0.0.1` / `7809`.
+3. Status should show **Connected** with dial frequency and mode. The status tooltip shows the TCP endpoint or a clear error (connection refused, timeout, no radio).
 
 Audio still comes from a shared WASAPI device or Virtual Audio Cable (below) — frequency and audio paths are independent.
 
 ### Manual
 
-Choose **Manual**, enter dial MHz and mode. Always “connected”; useful when CAT/HRD is unavailable.
+Choose **Manual**, enter dial MHz and mode. Always “connected”; useful when CAT or Ham Radio Deluxe is unavailable.
 
-## Using with HRD / Virtual Audio Cable (audio)
+## Using with Ham Radio Deluxe / Virtual Audio Cable (audio)
 
-RFI Inspector does **not** use a special HRD audio API. It listens to a normal Windows capture device in **WASAPI shared mode**, so another app (HRD, WSJT-X, etc.) can use the same endpoint at the same time.
+RFI Inspector does **not** use a special Ham Radio Deluxe audio API. It listens to a normal Windows capture device in **WASAPI shared mode**, so another app (Ham Radio Deluxe, WSJT-X, etc.) can use the same endpoint at the same time.
 
-### Option A — Same capture device as HRD
+### Option A — Same capture device as Ham Radio Deluxe
 
-1. In HRD, note which Windows recording device is selected for radio audio.
+1. In Ham Radio Deluxe, note which Windows recording device is selected for radio audio.
 2. In RFI Inspector, open the **Capture device** combo and pick that same device.
 3. Click **Start monitoring**. The level meter, spectrum, and waterfall should respond to radio audio.
 
@@ -112,8 +111,8 @@ RFI Inspector does **not** use a special HRD audio API. It listens to a normal W
 If you prefer to isolate or fan-out audio:
 
 1. Install a virtual cable (e.g. [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) or similar).
-2. Route radio/HRD output into the cable’s **playback/input** side (per that product’s docs).
-3. In RFI Inspector (and optionally HRD), select the cable’s **capture/recording** endpoint.
+2. Route radio / Ham Radio Deluxe output into the cable’s **playback/input** side (per that product’s docs).
+3. In RFI Inspector (and optionally Ham Radio Deluxe), select the cable’s **capture/recording** endpoint.
 4. Start monitoring and confirm the meter and spectrum move.
 
 Shared mode keeps latency modest while allowing multiple listeners. Capture requests ~20 ms WASAPI latency; the OS may round to the device period. Mono samples are enqueued into a ring buffer from the capture callback (non-blocking); STFT runs on the UI timer so the WASAPI thread is never blocked by FFT work.
@@ -135,7 +134,7 @@ scripts/pack.ps1               # local publish + Velopack pack
 src/RfiInspector/              # WPF app + Velopack update UI
 src/RfiInspector.Audio/        # WASAPI capture + device enumeration (NAudio)
 src/RfiInspector.Analysis/     # STFT, detection, rule-based classification (ISignalClassifier)
-src/RfiInspector.Cat/          # Hamlib TCP, HRD serial, manual frequency sources
+src/RfiInspector.Cat/          # Hamlib TCP, Ham Radio Deluxe TCP, manual frequency sources
 src/RfiInspector.Logging/      # SQLite, settings JSON, clips, CSV, ReleaseVersion
 tests/RfiInspector.Analysis.Tests/
 tests/RfiInspector.Cat.Tests/

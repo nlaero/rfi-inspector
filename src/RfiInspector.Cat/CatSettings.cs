@@ -11,10 +11,11 @@ public sealed class CatSettings
 
     public int HamlibPort { get; set; } = 4532;
 
-    /// <summary>HRD 3rd-party serial port name (e.g. COM3 on Windows).</summary>
-    public string HrdPortName { get; set; } = "COM3";
+    /// <summary>Ham Radio Deluxe Rig Control TCP host (IP Server).</summary>
+    public string HrdHost { get; set; } = "127.0.0.1";
 
-    public int HrdBaudRate { get; set; } = 9600;
+    /// <summary>Ham Radio Deluxe Rig Control TCP port (default 7809).</summary>
+    public int HrdPort { get; set; } = HrdTcpProtocol.DefaultPort;
 
     /// <summary>Manual dial frequency in MHz.</summary>
     public double ManualFrequencyMhz { get; set; } = 14.250;

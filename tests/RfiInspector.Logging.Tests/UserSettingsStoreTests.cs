@@ -57,8 +57,8 @@ public sealed class UserSettingsStoreTests : IDisposable
             FrequencySource = "Hamlib",
             HamlibHost = "192.168.1.10",
             HamlibPort = 4533,
-            HrdPortName = "COM7",
-            HrdBaudRate = 19200,
+            HrdHost = "127.0.0.1",
+            HrdPort = 7809,
             ManualFrequencyMhz = 7.074,
             ManualMode = "LSB",
             SaveAudioClips = true,
@@ -79,7 +79,8 @@ public sealed class UserSettingsStoreTests : IDisposable
         Assert.Equal("Hamlib", loaded.FrequencySource);
         Assert.Equal("192.168.1.10", loaded.HamlibHost);
         Assert.Equal(4533, loaded.HamlibPort);
-        Assert.Equal("COM7", loaded.HrdPortName);
+        Assert.Equal("127.0.0.1", loaded.HrdHost);
+        Assert.Equal(7809, loaded.HrdPort);
         Assert.Equal(7.074, loaded.ManualFrequencyMhz, 3);
         Assert.Equal("LSB", loaded.ManualMode);
         Assert.True(loaded.SaveAudioClips);

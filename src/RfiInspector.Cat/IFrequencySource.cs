@@ -1,7 +1,7 @@
 namespace RfiInspector.Cat;
 
 /// <summary>
-/// Pollable radio-frequency / mode source (Hamlib, HRD, or Manual).
+/// Pollable radio-frequency / mode source (Hamlib, Ham Radio Deluxe, or Manual).
 /// </summary>
 public interface IFrequencySource : IAsyncDisposable
 {

@@ -251,7 +251,7 @@
                                  FontWeight="SemiBold"
                                  FontSize="15"/>
                       <TextBlock x:Name="HistoryAxisText"
-                                 Text="Offset Hz (vertical) vs time · scroll back for history · click a marker"
+                                 Text="Offset Hz vs time · one colored line per interferer · click a line or legend"
                                  Foreground="{StaticResource MutedBrush}"
                                  FontSize="11"
                                  Margin="0,2,0,0"/>
@@ -264,7 +264,7 @@
                                FontSize="11"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"
-                               Text="Scroll left for older history · Live pins to the newest edge."/>
+                               Text="Scroll left for older history · Live pins to the newest edge · legend maps color → interferer."/>
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -296,18 +296,72 @@
                                  Margin="8,0,0,0"/>
                     </Grid>
                   </DockPanel>
-                  <Border Background="{StaticResource MeterTrackBrush}"
-                          BorderBrush="{StaticResource BorderBrush}"
-                          BorderThickness="1"
-                          CornerRadius="3"
-                          ClipToBounds="True"
-                          SizeChanged="HistoryHost_OnSizeChanged">
-                    <Image x:Name="HistoryImage"
-                           Stretch="Fill"
-                           RenderOptions.BitmapScalingMode="NearestNeighbor"
-                           MouseLeftButtonDown="HistoryImage_OnMouseLeftButtonDown"
-                           Cursor="Hand"/>
-                  </Border>
+                  <DockPanel>
+                    <!-- Color → interferer key -->
+                    <Border DockPanel.Dock="Right"
+                            Width="168"
+                            Margin="8,0,0,0"
+                            Background="{StaticResource MeterTrackBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="3"
+                            Padding="6,4">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Key"
+                                   FontWeight="SemiBold"
+                                   FontSize="11"
+                                   Margin="0,0,0,4"/>
+                        <TextBlock DockPanel.Dock="Bottom"
+                                   x:Name="HistoryLegendEmptyText"
+                                   Text="No interferers in this window"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   FontSize="10"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                          <ItemsControl x:Name="HistoryLegendList">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Border Background="Transparent"
+                                        Padding="2,3"
+                                        Cursor="Hand"
+                                        MouseLeftButtonDown="HistoryLegendItem_OnMouseLeftButtonDown"
+                                        ToolTip="{Binding Label}">
+                                  <DockPanel>
+                                    <Border DockPanel.Dock="Left"
+                                            Width="12"
+                                            Height="12"
+                                            CornerRadius="2"
+                                            Margin="0,0,6,0"
+                                            Background="{Binding SwatchBrush}"
+                                            VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Label}"
+                                               FontSize="10"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                  </DockPanel>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
+                      </DockPanel>
+                    </Border>
+                    <Border Background="{StaticResource MeterTrackBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="3"
+                            ClipToBounds="True"
+                            SizeChanged="HistoryHost_OnSizeChanged">
+                      <Image x:Name="HistoryImage"
+                             Stretch="Fill"
+                             RenderOptions.BitmapScalingMode="NearestNeighbor"
+                             MouseLeftButtonDown="HistoryImage_OnMouseLeftButtonDown"
+                             Cursor="Hand"/>
+                    </Border>
+                  </DockPanel>
                 </DockPanel>
               </Border>
 
@@ -481,7 +535,7 @@
                              Foreground="{StaticResource MutedBrush}"
                              FontSize="12"
                              TextWrapping="Wrap"
-                             Text="Select an interferer or chart marker for offset, class, SNR, duration, first/last seen, radio, and clip."/>
+                             Text="Select an interferer, chart line, or legend key for offset, class, SNR, duration, first/last seen, radio, and clip."/>
                 </DockPanel>
               </Border>
 

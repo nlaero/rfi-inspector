@@ -90,7 +90,7 @@ RFI Inspector talks to **Ham Radio Deluxe Rig Control** over its stock TCP IP Se
 2. In RFI Inspector, choose **Ham Radio Deluxe**. Host/port default to `127.0.0.1` / `7809`.
 3. Status should show **Connected** with dial frequency and mode. The status tooltip shows the TCP endpoint or a clear error (connection refused, timeout, no radio).
 
-Audio still comes from a shared WASAPI device or Virtual Audio Cable (below) — frequency and audio paths are independent.
+Audio is **not** delivered over Ham Radio Deluxe TCP (control/CAT only). Pick the same WASAPI capture device other station apps use (radio USB codec or Virtual Audio Cable) — frequency and audio paths are independent. When Ham Radio Deluxe is selected, RFI Inspector prefers radio-like / VAC devices over the Windows default mic (often Realtek Microphone Array).
 
 ### Manual
 

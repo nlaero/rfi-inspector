@@ -61,10 +61,8 @@ public sealed class WasapiCaptureService : IAudioCaptureService
             }
         }
 
-        return list
-            .OrderByDescending(d => d.IsDefault)
-            .ThenBy(d => d.FriendlyName, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        // Radio / VAC endpoints before Windows default (often a Realtek array mic).
+        return CaptureDevicePreference.OrderForDisplay(list);
     }
 
     public void StartMonitoring(string deviceId, int latencyMilliseconds = 20)

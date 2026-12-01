@@ -74,6 +74,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
 
           <Grid Grid.Row="0" Margin="0,0,0,10">
@@ -90,7 +91,8 @@
                       Grid.Column="1"
                       DisplayMemberPath="FriendlyName"
                       MinHeight="28"
-                      IsEditable="False"/>
+                      IsEditable="False"
+                      SelectionChanged="DeviceCombo_OnSelectionChanged"/>
             <Button x:Name="RefreshButton"
                     Grid.Column="2"
                     Content="Refresh"
@@ -99,7 +101,16 @@
                     Click="RefreshButton_OnClick"/>
           </Grid>
 
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+          <TextBlock x:Name="HrdAudioHintText"
+                     Grid.Row="1"
+                     Margin="0,0,0,10"
+                     TextWrapping="Wrap"
+                     FontSize="11"
+                     Foreground="{StaticResource MutedBrush}"
+                     Visibility="Collapsed"
+                     Text="Frequency comes from Ham Radio Deluxe TCP (control only). Audio is a separate WASAPI capture — prefer Microphone (USB Audio Device) / USB Audio CODEC or CABLE Output, not Realtek Microphone Array or headset dongles."/>
+
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,12">
             <Button x:Name="StartButton"
                     Content="Start monitoring"
                     Padding="14,6"
@@ -123,7 +134,7 @@
                        Text="Interferers: 0"/>
           </StackPanel>
 
-          <Grid Grid.Row="2" Margin="0,0,0,12">
+          <Grid Grid.Row="3" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
@@ -157,7 +168,7 @@
             </StackPanel>
           </Grid>
 
-          <Grid Grid.Row="3" Margin="0,0,0,12">
+          <Grid Grid.Row="4" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
@@ -185,7 +196,7 @@
           </Grid>
 
           <!-- Frequency source -->
-          <Border Grid.Row="4"
+          <Border Grid.Row="5"
                   Background="{StaticResource MeterTrackBrush}"
                   BorderBrush="{StaticResource BorderBrush}"
                   BorderThickness="1"
@@ -264,7 +275,7 @@
                          Padding="4,2"
                          LostFocus="HrdSettings_OnChanged"
                          KeyDown="CatSetting_OnKeyDown"/>
-                <TextBlock Text="Ham Radio Deluxe Rig Control TCP (default 7809)"
+                <TextBlock Text="CAT only (default 7809) — audio is the Capture device above"
                            VerticalAlignment="Center"
                            Margin="16,0,0,0"
                            Foreground="{StaticResource MutedBrush}"
@@ -294,7 +305,7 @@
           </Border>
 
           <!-- Clips + persistence status -->
-          <Grid Grid.Row="5">
+          <Grid Grid.Row="6">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
